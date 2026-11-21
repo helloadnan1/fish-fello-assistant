@@ -1,0 +1,63 @@
+{
+  "disclaimer": "DEMO CONTENT — fictional Fish Fello stock for a student project. This is not live inventory and must not be treated as a real availability promise.",
+  "shop_name": "Fish Fello (demo)",
+  "location": "Chittagong, Bangladesh",
+  "currency": "BDT",
+  "updated_at": "2026-11-20",
+  "items": [
+    {
+      "id": "ilish",
+      "name_en": "Hilsa (Ilish)",
+      "name_bn": "ইলিশ",
+      "price_per_kg": 1400,
+      "stock_kg": 8.0,
+      "unit": "kg",
+      "listed": true
+    },
+    {
+      "id": "rupchanda",
+      "name_en": "Chinese Pomfret (Rupchanda)",
+      "name_bn": "রূপচাঁদা",
+      "price_per_kg": 950,
+      "stock_kg": 15.5,
+      "unit": "kg",
+      "listed": true
+    },
+    {
+      "id": "poa",
+      "name_en": "Pama Croaker (Poa)",
+      "name_bn": "পোয়া",
+      "price_per_kg": 420,
+      "stock_kg": 20.0,
+      "unit": "kg",
+      "listed": true
+    },
+    {
+      "id": "chingri",
+      "name_en": "Tiger Prawn (Chingri)",
+      "name_bn": "বাগদা চিংড়ি",
+      "price_per_kg": 1100,
+      "stock_kg": 6.0,
+      "unit": "kg",
+      "listed": true
+    },
+    {
+      "id": "koral",
+      "name_en": "Barramundi (Koral)",
+      "name_bn": "কোরাল",
+      "price_per_kg": 780,
+      "stock_kg": 0.0,
+      "unit": "kg",
+      "listed": true
+    },
+    {
+      "id": "loitta",
+      "name_en": "Bombay Duck (Loitta)",
+      "name_bn": "লইট্টা",
+      "price_per_kg": 280,
+      "stock_kg": 12.0,
+      "unit": "kg",
+      "listed": true
+    }
+  ]
+}

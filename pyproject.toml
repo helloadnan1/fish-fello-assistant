@@ -1,0 +1,23 @@
+[project]
+name = "fish-fello-assistant"
+version = "0.1.0"
+description = "Bilingual Fish Fello ordering and customer support assistant"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.165.0",
+    "google-genai>=3.6.1",
+    "ipykernel>=7.4.0",
+    "jupyterlab>=4.6.6",
+    "langchain>=1.5.2",
+    "langchain-core>=1.8.3",
+    "langchain-google-genai>=4.1.2",
+    "langchain-qdrant>=1.1.0",
+    "langgraph>=1.2.23",
+    "langgraph-checkpoint-sqlite>=3.0.0",
+    "langsmith>=0.15.0",
+    "pydantic>=2.14.4",
+    "python-dotenv>=1.2.4",
+    "pyyaml>=6.0.3",
+    "qdrant-client>=1.20.0",
+    "uvicorn[standard]>=0.54.0",
+]

@@ -1,0 +1,39 @@
+{
+  "disclaimer": "DEMO CONTENT — synthetic orders with fictional customers. Not real Fish Fello records.",
+  "orders": [
+    {
+      "order_id": "FF-DEMO-1001",
+      "status": "pending_review",
+      "customer_name": "Demo Customer A",
+      "area": "Agrabad, Chittagong",
+      "items": [
+        {"id": "rupchanda", "quantity_kg": 2.0}
+      ],
+      "notes": "Fictional request waiting for staff approval. Not confirmed.",
+      "created_at": "2026-11-19T10:00:00+06:00"
+    },
+    {
+      "order_id": "FF-DEMO-1002",
+      "status": "approved",
+      "customer_name": "Demo Customer B",
+      "area": "GEC Circle, Chittagong",
+      "items": [
+        {"id": "poa", "quantity_kg": 1.5},
+        {"id": "loitta", "quantity_kg": 1.0}
+      ],
+      "notes": "Staff approved this synthetic demo order.",
+      "created_at": "2026-11-18T16:30:00+06:00"
+    },
+    {
+      "order_id": "FF-DEMO-1003",
+      "status": "rejected",
+      "customer_name": "Demo Customer C",
+      "area": "Pahartali, Chittagong",
+      "items": [
+        {"id": "koral", "quantity_kg": 3.0}
+      ],
+      "notes": "Rejected in the demo because listed stock was 0 kg. Not a real customer.",
+      "created_at": "2026-11-17T09:15:00+06:00"
+    }
+  ]
+}
