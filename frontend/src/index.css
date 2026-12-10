@@ -1,0 +1,24 @@
+@import url("https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600&family=Hind+Siliguri:wght@400;500;600;700&display=swap");
+
+:root {
+  --accent: #0E6BA8;
+  --header-bg: #0B3B57;
+  --page-bg: #EAF2F4;
+  --text: #10293D;
+  --muted: #5C7480;
+  --border: #CFE0E4;
+  --bubble-bg: #FFFFFF;
+  --me-bg: #1C6E8C;
+  --me-text: #F6F1E7;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: "Hind Siliguri", system-ui, sans-serif;
+  background: var(--page-bg);
+  color: var(--text);
+}
+
+button { cursor: pointer; }

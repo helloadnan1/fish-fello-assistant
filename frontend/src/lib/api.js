@@ -1,0 +1,57 @@
+const STAFF_KEY_STORAGE = "fishFelloStaffKey";
+
+export function getStaffKey() {
+  return localStorage.getItem(STAFF_KEY_STORAGE) || "";
+}
+
+export function setStaffKey(key) {
+  localStorage.setItem(STAFF_KEY_STORAGE, key);
+}
+
+async function request(path, { method = "GET", body, staff = false } = {}) {
+  const headers = { "Content-Type": "application/json" };
+  if (staff) headers["X-Staff-Key"] = getStaffKey();
+
+  const res = await fetch(path, {
+    method,
+    headers,
+    body: body ? JSON.stringify(body) : undefined,
+  });
+
+  if (!res.ok) {
+    const detail = await res.json().catch(() => ({}));
+    throw new Error(detail.detail || `Request failed (${res.status})`);
+  }
+  return res.json();
+}
+
+export function sendChatMessage(conversationId, message, toolRequests = []) {
+  return request("/chat", {
+    method: "POST",
+    body: { conversation_id: conversationId, message, tool_requests: toolRequests },
+  });
+}
+
+export function fetchPendingReviews() {
+  return request("/staff/reviews", { staff: true });
+}
+
+export function fetchNotificationCount() {
+  return request("/staff/notifications", { staff: true });
+}
+
+export function decideReview(conversationId, decision, staffNote = "") {
+  return request(`/staff/review/${conversationId}`, {
+    method: "POST",
+    staff: true,
+    body: { decision, staff_note: staffNote },
+  });
+}
+
+export function updateStock(items) {
+  return request("/staff/stock", {
+    method: "POST",
+    staff: true,
+    body: { items },
+  });
+}
