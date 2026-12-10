@@ -1,4 +1,4 @@
-# Fish Fello Smart Order Assistant
+# Fish Fello Order Assistant
 
 CSE Industrial Training project: a small **Bangla + English** chat assistant for Fish Fello, a fish selling shop in Chittagong.
 

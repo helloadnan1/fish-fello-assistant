@@ -77,6 +77,9 @@ class StockUpdateResponse(BaseModel):
     updated: list[str]
     created: list[str]
 
+class NotificationCount(BaseModel):
+    pending_reviews: int
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -110,15 +113,8 @@ def require_staff(x_staff_key: str = Header(...)) -> None:
         raise HTTPException(status_code=401, detail="Invalid or missing staff key.")
 
 
-@app.get("/health")
-def health() -> dict[str, str]:
-    return {"status": "ok", "mode": "fictional demo"}
-
-
-@app.get("/staff/reviews", response_model=list[PendingReview])
-def pending_reviews(request: Request, _: None = Depends(require_staff)) -> list[PendingReview]:
-    """List paused review requests saved in the local graph checkpoints."""
-    workflow = _workflow(request)
+def _collect_pending_reviews(workflow) -> list[PendingReview]:
+    """Shared logic: scan checkpoints for conversations paused at staff_approval."""
     checkpointer = getattr(workflow, "checkpointer", None)
     if checkpointer is None:
         raise HTTPException(status_code=503, detail="Review checkpoint storage is unavailable.")
@@ -140,6 +136,27 @@ def pending_reviews(request: Request, _: None = Depends(require_staff)) -> list[
         if pending and "staff_approval" in state.next:
             reviews.append(PendingReview(conversation_id=conversation_id, request=pending))
     return reviews
+
+
+
+@app.get("/health")
+def health() -> dict[str, str]:
+    return {"status": "ok", "mode": "fictional demo"}
+
+
+@app.get("/staff/reviews", response_model=list[PendingReview])
+def pending_reviews(request: Request, _: None = Depends(require_staff)) -> list[PendingReview]:
+    """List paused review requests saved in the local graph checkpoints."""
+    return _collect_pending_reviews(_workflow(request))
+
+
+@app.get("/staff/notifications", response_model=NotificationCount)
+def staff_notifications(request: Request, _: None = Depends(require_staff)) -> NotificationCount:
+    """Lightweight poll target for the staff page's badge count."""
+    count = len(_collect_pending_reviews(_workflow(request)))
+    return NotificationCount(pending_reviews=count)
+
+
 
 
 @app.post("/chat", response_model=ChatResponse)
