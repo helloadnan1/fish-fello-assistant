@@ -1,16 +1,16 @@
 import { useEffect, useMemo, useState } from "react";
 
 const FISH_CHOICES = [
-  { id: "ilish", name: "Hilsa (Ilish) · ইলিশ" },
-  { id: "rupchanda", name: "Chinese pomfret · রূপচাঁদা" },
-  { id: "poa", name: "Pama croaker · পোয়া" },
-  { id: "chingri", name: "Tiger prawn · বাগদা চিংড়ি" },
-  { id: "koral", name: "Barramundi · কোরাল" },
-  { id: "loitta", name: "Bombay duck · লইট্টা" },
+  { id: "ilish", name: "ইলিশ" },
+  { id: "rupchanda", name: "রূপচাঁদা" },
+  { id: "poa", name: "পোয়া" },
+  { id: "chingri", name: "বাগদা চিংড়ি" },
+  { id: "koral", name: "কোরাল" },
+  { id: "loitta", name: "লইট্টা" },
 ];
 
 function makeConversationId() {
-  return `customer-${globalThis.crypto?.randomUUID?.() ?? Date.now()}`;
+  return `আলাপ-${globalThis.crypto?.randomUUID?.() ?? Date.now()}`;
 }
 
 async function requestJson(url, options = {}) {
@@ -20,7 +20,7 @@ async function requestJson(url, options = {}) {
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw new Error(data.detail || `Request failed (${response.status})`);
+    throw new Error("অনুরোধটি সম্পন্ন করা যায়নি। আবার চেষ্টা করুন।");
   }
   return data;
 }
@@ -31,7 +31,7 @@ function App() {
   const [messages, setMessages] = useState([
     {
       role: "assistant",
-      text: "Hello! Ask me about our fish list, prices, or policies. I can also prepare a request for staff review.",
+      text: "হ্যালো! কীভাবে সাহায্য করতে পারি? মাছ, দাম, ডেলিভারি বা অর্ডার সম্পর্কে জানতে লিখুন।",
     },
   ]);
   const [message, setMessage] = useState("");
@@ -65,7 +65,7 @@ function App() {
       const data = await requestJson("/staff/reviews");
       setReviews(data);
     } catch (requestError) {
-      setError(requestError.message);
+      setError("সাময়িক সমস্যা হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন।");
     }
   }
 
@@ -83,7 +83,7 @@ function App() {
       });
       setMessages((current) => [...current, { role: "assistant", ...result }]);
     } catch (requestError) {
-      setError(requestError.message);
+      setError("সাময়িক সমস্যা হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন।");
     } finally {
       setLoading(false);
     }
@@ -92,7 +92,7 @@ function App() {
   async function prepareOrder(event) {
     event.preventDefault();
     if (!area.trim() || Number(quantity) <= 0 || loading) return;
-    const orderMessage = `Please prepare a demo request for ${quantity} kg of ${selectedFish.name} in ${area.trim()}.`;
+    const orderMessage = `${selectedFish.name} ${quantity} কেজি ${area.trim()} এলাকায় ডেলিভারির জন্য অনুরোধ করছি।`;
     setError("");
     setMessages((current) => [...current, { role: "customer", text: orderMessage }]);
     setShowOrderForm(false);
@@ -109,7 +109,7 @@ function App() {
               arguments: {
                 items: [{ fish_id: fishId, quantity_kg: Number(quantity) }],
                 area: area.trim(),
-                customer_note: "Customer request prepared through the demo form.",
+                customer_note: "ওয়েবসাইটের অনুরোধ ফর্ম থেকে পাঠানো হয়েছে।",
               },
             },
           ],
@@ -118,7 +118,7 @@ function App() {
       setMessages((current) => [...current, { role: "assistant", ...result }]);
       setArea("");
     } catch (requestError) {
-      setError(requestError.message);
+      setError("সাময়িক সমস্যা হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন।");
     } finally {
       setLoading(false);
     }
@@ -131,7 +131,7 @@ function App() {
         method: "POST",
         body: JSON.stringify({
           decision,
-          staff_note: "Reviewed in the fictional classroom demo.",
+          staff_note: "ওয়েবসাইট থেকে পর্যালোচনা করা হয়েছে।",
         }),
       });
       setMessages((current) => current.map((item) =>
@@ -141,7 +141,7 @@ function App() {
       ));
       await loadReviews();
     } catch (requestError) {
-      setError(requestError.message);
+      setError("সাময়িক সমস্যা হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন।");
     }
   }
 
@@ -149,16 +149,16 @@ function App() {
     <main className="page-shell">
       <header className="topbar">
         <a className="brand" href="#customer" onClick={() => setView("customer")}>
-          <span className="brand-mark" aria-hidden="true">FF</span>
-          <span><strong>Fish Fello</strong><small>Smart Order Assistant</small></span>
+          <span className="brand-mark" aria-hidden="true">মাছ</span>
+          <span><strong>ফিশ ফেলো</strong><small>স্মার্ট অর্ডার সহকারী</small></span>
         </a>
         <div className="topbar-right">
           <span className={`api-indicator ${apiReady ? "online" : "offline"}`}>
-            <i /> {apiReady ? "API connected" : "API not connected"}
+            <i /> {apiReady ? "সংযোগ চালু" : "সংযোগ নেই"}
           </span>
-          <nav className="view-switch" aria-label="App view">
-            <button className={view === "customer" ? "selected" : ""} onClick={() => setView("customer")}>Customer chat</button>
-            <button className={view === "staff" ? "selected" : ""} onClick={() => setView("staff")}>Staff review</button>
+          <nav className="view-switch" aria-label="অ্যাপের বিভাগ">
+            <button className={view === "customer" ? "selected" : ""} onClick={() => setView("customer")}>গ্রাহক চ্যাট</button>
+            <button className={view === "staff" ? "selected" : ""} onClick={() => setView("staff")}>স্টাফ পর্যালোচনা</button>
           </nav>
         </div>
       </header>
@@ -169,60 +169,58 @@ function App() {
       {view === "customer" ? (
         <section className="customer-layout">
           <aside className="intro-card">
-            <div className="eyebrow">CUSTOMER ASSISTANT</div>
-            <h1>What can we help you find?</h1>
-            <p>Ask about fish and listed prices, check a synthetic order, or find information in our documents.</p>
+            <div className="eyebrow">গ্রাহক সহায়তা</div>
+            <h1>কী জানতে চান?</h1>
+            <p>মাছ, প্রতিদিনের দাম, ডেলিভারি বা অর্ডার সম্পর্কে জানতে আমাদের লিখুন।</p>
             <div className="suggestion-list">
-              <button onClick={() => sendChat("What fish are listed and what are their prices?")}>Show listed fish and prices <span>→</span></button>
-              <button onClick={() => sendChat("What is the status of FF-DEMO-1001?")}>Check demo order FF-DEMO-1001 <span>→</span></button>
-              <button onClick={() => sendChat("What does the demo say about freshness?")}>Ask about freshness <span>→</span></button>
+              <button onClick={() => sendChat("কী কী মাছ আছে, দাম কত?")}>মাছ ও দাম জানতে চাই <span>→</span></button>
+              <button onClick={() => sendChat("আমার অর্ডারের অবস্থা জানতে চাই")}>অর্ডারের অবস্থা জানতে চাই <span>→</span></button>
+              <button onClick={() => sendChat("মাছ কি টাটকা?")}>মাছের সতেজতা সম্পর্কে জানতে চাই <span>→</span></button>
             </div>
-            <div className="conversation-tag">Conversation <code>{conversationId.slice(0, 19)}…</code></div>
           </aside>
 
-          <section className="chat-card" aria-label="Customer chat">
-            <div className="chat-heading"><div><strong>Fish Fello assistant</strong><span>Usually replies in a moment</span></div><span className="online-dot" /></div>
+          <section className="chat-card" aria-label="গ্রাহক চ্যাট">
+            <div className="chat-heading"><div><strong>ফিশ ফেলো সহকারী</strong><span>সাধারণত দ্রুত উত্তর দেয়</span></div><span className="online-dot" /></div>
             <div className="messages" aria-live="polite">
               {messages.map((item, index) => (
                 <article className={`message-row ${item.role}`} key={`${index}-${item.role}`}>
-                  <div className="avatar">{item.role === "assistant" ? "FF" : "You"}</div>
+                  <div className="avatar">{item.role === "assistant" ? "মাছ" : "আপনি"}</div>
                   <div className="message-content">
-                    <div className="message-bubble">{item.text || item.answer}
-                      {item.status === "needs_staff_review" && <span className="pending-label">Waiting for staff review · not confirmed</span>}
-                      {item.status === "completed" && item.decision && <span className="pending-label">Staff {item.decision === "approve" ? "approved" : "rejected"} this demo request. No order was confirmed.</span>}
+                    <div className="message-bubble">{item.role === "assistant" ? item.answer || item.text : item.text}
+                      {item.status === "needs_staff_review" && <span className="pending-label">স্টাফের পর্যালোচনায় আছে · অর্ডার নিশ্চিত নয়</span>}
+                      {item.status === "completed" && item.decision && <span className="pending-label">স্টাফ ডেমো অনুরোধটি {item.decision === "approve" ? "অনুমোদন" : "প্রত্যাখ্যান"} করেছেন। অর্ডার নিশ্চিত হয়নি।</span>}
                     </div>
-                    {item.citations?.length > 0 && <div className="citation-box"><strong>Sources</strong>{item.citations.map((citation, citationIndex) => <div key={citationIndex}><code>{citation.source_name}</code><p>{citation.quote}</p></div>)}</div>}
                   </div>
                 </article>
               ))}
-              {loading && <div className="typing-indicator">Assistant is working…</div>}
+              {loading && <div className="typing-indicator">উত্তর তৈরি হচ্ছে…</div>}
             </div>
             <form className="composer" onSubmit={(event) => { event.preventDefault(); sendChat(); }}>
-              <input value={message} onChange={(event) => setMessage(event.target.value)} placeholder="Ask about fish, price, or a demo order…" aria-label="Your message" />
-              <button className="send-button" type="submit" disabled={loading || !message.trim()}>Send <span>↑</span></button>
+              <input value={message} onChange={(event) => setMessage(event.target.value)} placeholder="আপনার প্রশ্ন লিখুন…" aria-label="আপনার বার্তা" />
+              <button className="send-button" type="submit" disabled={loading || !message.trim()}>পাঠান <span>↑</span></button>
             </form>
-            <button className="order-toggle" onClick={() => setShowOrderForm((visible) => !visible)}>{showOrderForm ? "Close request form" : "+ Prepare an order request for staff"}</button>
+            <button className="order-toggle" onClick={() => setShowOrderForm((visible) => !visible)}>{showOrderForm ? "অনুরোধ ফর্ম বন্ধ করুন" : "+ অর্ডারের অনুরোধ পাঠান"}</button>
             {showOrderForm && <form className="order-form" onSubmit={prepareOrder}>
-              <div className="order-form-heading"><strong>Request staff review</strong><span>This prepares a request only. It does not confirm an order.</span></div>
-              <label>Fish<select value={fishId} onChange={(event) => setFishId(event.target.value)}>{FISH_CHOICES.map((fish) => <option key={fish.id} value={fish.id}>{fish.name}</option>)}</select></label>
-              <div className="form-row"><label>Quantity (kg)<input type="number" min="0.1" step="0.1" value={quantity} onChange={(event) => setQuantity(event.target.value)} required /></label><label>Delivery area<input value={area} onChange={(event) => setArea(event.target.value)} placeholder="Fictional area" required /></label></div>
-              <button className="primary-button" type="submit" disabled={loading}>Send request for review</button>
+              <div className="order-form-heading"><strong>অর্ডারের অনুরোধ</strong><span>এটি শুধু পর্যালোচনার অনুরোধ, নিশ্চিত অর্ডার নয়।</span></div>
+              <label>মাছ<select value={fishId} onChange={(event) => setFishId(event.target.value)}>{FISH_CHOICES.map((fish) => <option key={fish.id} value={fish.id}>{fish.name}</option>)}</select></label>
+              <div className="form-row"><label>পরিমাণ (কেজি)<input type="number" min="0.1" step="0.1" value={quantity} onChange={(event) => setQuantity(event.target.value)} required /></label><label>ডেলিভারির এলাকা<input value={area} onChange={(event) => setArea(event.target.value)} placeholder="যেমন: চকবাজার" required /></label></div>
+              <button className="primary-button" type="submit" disabled={loading}>পর্যালোচনার জন্য পাঠান</button>
             </form>}
           </section>
         </section>
       ) : (
         <section className="staff-layout">
-          <div className="staff-heading"><div><div className="eyebrow">STAFF WORKSPACE</div><h1>Requests awaiting review</h1><p>Approve or reject a request. Approval does not confirm stock or delivery.</p></div><button className="refresh-button" onClick={loadReviews}>Refresh list ↻</button></div>
-          {reviews.length === 0 ? <div className="empty-state"><div className="empty-icon">✓</div><h2>No pending requests</h2><p>Customer requests sent for review will appear here.</p></div> : <div className="review-list">{reviews.map((review) => <article className="review-card" key={review.conversation_id}>
-            <div className="review-card-top"><div><span className="review-status">PENDING REVIEW</span><h2>Order request</h2></div><code>{review.conversation_id}</code></div>
-            <div className="review-meta"><div><span>Area</span><strong>{review.request.area}</strong></div><div><span>Customer note</span><strong>{review.request.customer_note || "—"}</strong></div></div>
-            <div className="review-items"><span>Requested fish</span>{review.request.items?.map((item, index) => { const fish = FISH_CHOICES.find((choice) => choice.id === item.fish_id); return <div key={index}><strong>{fish?.name || item.fish_id}</strong><span>{item.quantity_kg} kg</span></div>; })}</div>
-            <div className="review-warning">Reviewing this demo request does not confirm the customer’s order or guarantee availability.</div>
-            <div className="review-actions"><button className="reject-button" onClick={() => decideReview(review.conversation_id, "reject")}>Reject request</button><button className="approve-button" onClick={() => decideReview(review.conversation_id, "approve")}>Approve for follow-up</button></div>
+          <div className="staff-heading"><div><div className="eyebrow">স্টাফ ব্যবস্থাপনা</div><h1>পর্যালোচনার অপেক্ষায় থাকা অনুরোধ</h1><p>অনুরোধ গ্রহণ বা প্রত্যাখ্যান করুন। গ্রহণ করলেই মাছের মজুত বা ডেলিভারি নিশ্চিত হয় না।</p></div><button className="refresh-button" onClick={loadReviews}>তালিকা হালনাগাদ ↻</button></div>
+          {reviews.length === 0 ? <div className="empty-state"><div className="empty-icon">✓</div><h2>কোনো অনুরোধ অপেক্ষায় নেই</h2><p>গ্রাহকের পাঠানো অনুরোধ এখানে দেখা যাবে।</p></div> : <div className="review-list">{reviews.map((review) => <article className="review-card" key={review.conversation_id}>
+            <div className="review-card-top"><div><span className="review-status">পর্যালোচনার অপেক্ষায়</span><h2>অর্ডারের অনুরোধ</h2></div><code>{review.conversation_id}</code></div>
+            <div className="review-meta"><div><span>এলাকা</span><strong>{review.request.area}</strong></div><div><span>গ্রাহকের মন্তব্য</span><strong>{review.request.customer_note || "—"}</strong></div></div>
+            <div className="review-items"><span>অনুরোধ করা মাছ</span>{review.request.items?.map((item, index) => { const fish = FISH_CHOICES.find((choice) => choice.id === item.fish_id); return <div key={index}><strong>{fish?.name || "অন্যান্য মাছ"}</strong><span>{item.quantity_kg} কেজি</span></div>; })}</div>
+            <div className="review-warning">এই ডেমো অনুরোধ পর্যালোচনা করলেই অর্ডার নিশ্চিত হয় না বা মাছের প্রাপ্যতার নিশ্চয়তা দেয় না।</div>
+            <div className="review-actions"><button className="reject-button" onClick={() => decideReview(review.conversation_id, "reject")}>অনুরোধ প্রত্যাখ্যান</button><button className="approve-button" onClick={() => decideReview(review.conversation_id, "approve")}>পরবর্তী পদক্ষেপের জন্য গ্রহণ</button></div>
           </article>)}</div>}
         </section>
       )}
-      <footer className="footer"><span>Fish Fello Smart Order Assistant</span><span>Synthetic demo data only</span></footer>
+      <footer className="footer"><span>ফিশ ফেলো · স্মার্ট অর্ডার সহকারী</span><span>ডেমোর জন্য তৈরি তথ্য</span></footer>
     </main>
   );
 }

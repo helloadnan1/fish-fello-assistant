@@ -30,6 +30,8 @@ load_dotenv(PROJECT_ROOT / ".env")
 MODEL_API_KEY = os.getenv("MODEL_API_KEY", "")
 PRIMARY_MODEL = os.getenv("FISH_FELLO_PRIMARY_MODEL", "gemini-3.1-flash-lite")
 FALLBACK_MODEL = os.getenv("FISH_FELLO_FALLBACK_MODEL", "gemini-2.0-flash-lite")
+DATABASE_URL = os.getenv("DATABASE_URL", "")
+STAFF_API_KEY = os.getenv("STAFF_API_KEY", "")
 
 LANGSMITH_TRACING = os.getenv("LANGSMITH_TRACING", "false").strip().lower() == "true"
 LANGSMITH_API_KEY = os.getenv("LANGSMITH_API_KEY", "")
@@ -44,6 +46,10 @@ def langsmith_tracing_enabled() -> bool:
 def has_model_api_key() -> bool:
     """True when a Gemini key is present. Does not return the key itself."""
     return bool(MODEL_API_KEY.strip())
+
+def has_staff_api_key() -> bool:
+    """True when a staff key is configured. Does not return the key itself."""
+    return bool(STAFF_API_KEY.strip())
 
 
 def masked_model_api_key() -> str:

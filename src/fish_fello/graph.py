@@ -53,17 +53,33 @@ def _follow_up(question: str) -> bool:
 
 def _classify(question: str) -> str:
     text = question.casefold()
-    if any(word in text for word in ("order", "অর্ডার")) and any(
-        word in text for word in ("status", "track", "where", "অবস্থা", "কোথায়")
+    if any(word in text for word in ("order", "অর্ডার", " অর্ডার", "ordar")) and any(
+        word in text for word in ("status", "track", "where", "অবস্থা", "কোথায়", "kothay")
     ):
         return "order_status"
-    if any(word in text for word in ("delivery", "fresh", "freshness", "loyalty", "policy", "ডেলিভারি", "সতেজ", "লয়্যালটি")):
+    if any(word in text for word in (
+        "delivery", "fresh", "freshness", "loyalty", "policy", "ডেলিভারি", "সতেজ", "লয়্যালটি",
+        "koy dine", "koydin", "kobe pabo", "porer din", "jelly", "জেলি", "চিংড়ি", "চিংড়ি",
+        "elish er dim", "ilish er dim", "ইলিশের ডিম", "টাটকা", "taja", "taza",
+    )):
         return "policy"
-    if any(word in text for word in ("stock", "available", "availability", "price", "fish", "মাছ", "দাম", "আছে")):
+    if any(word in text for word in (
+        "stock", "available", "availability", "price", "fish", "মাছ", "দাম", "আছে",
+        "ilish", "elish", "mach", "machh", "ase", "ache", "ki mach", "ki ki mach",
+        "dam", "daam", "bazarer rate", "price ta",
+    )):
         return "inventory"
-    if any(word in text for word in ("order", "অর্ডার")):
+    if any(word in text for word in ("order", "অর্ডার", "ordar", "nibo", "niben", "pathan")):
         return "prepare_order"
     return "chitchat"
+
+
+def _is_greeting_only(question: str) -> bool:
+    """Match a short greeting without swallowing a greeting plus a question."""
+    normalized = re.sub(r"[^\w\u0980-\u09FF]+", " ", question.casefold()).strip()
+    words = normalized.split()
+    greeting_words = {"hi", "hello", "hey", "হাই", "হ্যালো", "আসসালামু", "সালাম", "salam", "assalamu", "ji"}
+    return bool(words) and len(words) <= 3 and all(word in greeting_words for word in words)
 
 
 def build_fish_fello_graph(*, checkpointer: Any, primary_model: Any, fallback_model: Any):
@@ -75,9 +91,12 @@ def build_fish_fello_graph(*, checkpointer: Any, primary_model: Any, fallback_mo
 
     def classify(state: FishFelloState) -> dict[str, Any]:
         clean_text = validate_customer_input(state["user_text"])
-        intent = _classify(clean_text)
+        greeting_only = _is_greeting_only(clean_text)
+        intent = "greeting" if greeting_only else _classify(clean_text)
+        if greeting_only and state.get("last_intent"):
+            intent = state["last_intent"]
         if state.get("last_intent") == "policy" and _follow_up(clean_text):
-            intent = "policy"
+            intent = "policy" if not greeting_only else state["last_intent"]
         history = state.get("conversation_history", "")
         if not history and state.get("last_user_text"):
             history = (
@@ -85,15 +104,14 @@ def build_fish_fello_graph(*, checkpointer: Any, primary_model: Any, fallback_mo
                 f"Assistant: {state.get('last_answer', '')}"
             )
         requests = list(state.get("requested_tool_calls", []))
-        if not requests and intent == "inventory":
-            requests = [ToolRequest(name="check_inventory", arguments={}).model_dump()]
-        elif not requests and intent == "order_status":
+        if not requests and intent == "order_status":
             match = re.search(r"FF-DEMO-\d+", clean_text, re.I)
             if match:
                 requests = [ToolRequest(name="lookup_order_status", arguments={"order_id": match.group(0)}).model_dump()]
         return {
             "user_text": clean_text,
             "intent": intent,
+            "greeting_only": greeting_only,
             "conversation_history": history,
             "tool_requests": requests,
             "requested_tool_calls": [],
@@ -108,6 +126,8 @@ def build_fish_fello_graph(*, checkpointer: Any, primary_model: Any, fallback_mo
     def route_after_classify(
         state: FishFelloState,
     ) -> Literal["rewrite_follow_up", "run_tools", "retrieve", "draft_response"]:
+        if state.get("greeting_only"):
+            return "draft_response"
         if state["intent"] == "policy":
             return (
                 "rewrite_follow_up"
@@ -166,16 +186,22 @@ def build_fish_fello_graph(*, checkpointer: Any, primary_model: Any, fallback_mo
         return {"approval": decision}
 
     def draft(state: FishFelloState) -> dict[str, Any]:
-        if state.get("retrieval"):
+        if state.get("greeting_only"):
+            response = {
+                "answer": "হ্যালো! কীভাবে সাহায্য করতে পারি? মাছ, দাম বা অর্ডার সম্পর্কে জিজ্ঞাসা করুন।",
+                "citations": [],
+                "abstained": False,
+            }
+        elif state.get("retrieval"):
             response = state["retrieval"]
         elif state.get("approval"):
             approved = state["approval"]["decision"] == "approve"
             response = {
                 "answer": (
-                    "Staff approved this demo request. The assistant has not confirmed an order; "
-                    "staff must separately confirm actual stock and delivery."
+                    "আপনার অনুরোধটি স্টাফ পর্যালোচনা করেছেন। এটি এখনো নিশ্চিত অর্ডার নয়; "
+                    "স্টাফকে মাছের মজুত ও ডেলিভারি আলাদাভাবে নিশ্চিত করতে হবে।"
                     if approved
-                    else "Staff rejected this demo request. It is not an order."
+                    else "স্টাফ আপনার অনুরোধটি গ্রহণ করেননি। এটি কোনো অর্ডার নয়।"
                 ),
                 "citations": [],
                 "abstained": False,
@@ -194,25 +220,25 @@ def build_fish_fello_graph(*, checkpointer: Any, primary_model: Any, fallback_mo
                 items = inventory_tool["result"].get("items", [])
                 if items:
                     item_lines = [
-                        f"- {item.get('name_en', item.get('id', 'Fish'))} ({item.get('name_bn', '')}): "
-                        f"৳{item.get('price_per_kg')} per kg; demo-listed stock {item.get('stock_kg')} kg"
+                        f"- {item.get('name_bn') or item.get('name_en', item.get('id', 'মাছ'))}: "
+                        f"প্রতি কেজি ৳{item.get('price_per_kg')}; ডেমো তালিকায় মজুত {item.get('stock_kg')} কেজি"
                         for item in items
                     ]
                     answer = (
-                        "Fictional demo inventory (not live availability):\n"
+                        "ডেমো তালিকার তথ্য (বর্তমান মজুত নয়):\n"
                         + "\n".join(item_lines)
-                        + "\nPlease ask staff to check current stock before ordering."
+                        + "\nঅর্ডারের আগে স্টাফের কাছ থেকে বর্তমান মজুত নিশ্চিত করে নিন।"
                     )
                 else:
-                    answer = "No fish are listed in the fictional demo inventory. Please ask staff to confirm current stock."
+                    answer = "ডেমো তালিকায় কোনো মাছ পাওয়া যায়নি। বর্তমান মজুত জানতে স্টাফের সঙ্গে যোগাযোগ করুন।"
             elif status_tool:
                 order = status_tool["result"].get("order", {})
                 answer = (
-                    f"Synthetic demo order {order.get('order_id', '')} has status "
-                    f"'{order.get('status', 'unknown')}'. This is not a live Fish Fello order record."
+                    f"ডেমো অর্ডার {order.get('order_id', '')}-এর অবস্থা: "
+                    f"{order.get('status', 'অজানা')}। এটি Fish Fello-র প্রকৃত অর্ডার রেকর্ড নয়।"
                 )
             else:
-                answer = "A fictional demo tool result is available. It does not guarantee live availability."
+                answer = "ডেমো তথ্য পাওয়া গেছে। এটি বর্তমান মজুত নিশ্চিত করে না।"
             response = {
                 "answer": answer,
                 "citations": [],
@@ -221,11 +247,15 @@ def build_fish_fello_graph(*, checkpointer: Any, primary_model: Any, fallback_mo
             }
         else:
             if state["intent"] == "prepare_order":
-                answer = "Please provide the fish, quantity in kg, and delivery area. I can prepare a request for staff review, but cannot confirm an order."
+                answer = "অর্ডার এখন Messenger বা WhatsApp-এ নেওয়া হচ্ছে। এই অ্যাপে অর্ডার গ্রহণ এখনো চালু হয়নি। মাছ, পরিমাণ ও ডেলিভারি এলাকা জানিয়ে সেখানে অর্ডার করুন।"
             elif state["intent"] == "order_status":
-                answer = "Please provide a synthetic demo order ID such as FF-DEMO-1001 so I can look it up."
+                answer = "অর্ডার Messenger বা WhatsApp-এ ম্যানুয়ালি পরিচালিত হচ্ছে। আপনার অর্ডারের বর্তমান অবস্থা জানতে যে মাধ্যমে অর্ডার করেছিলেন সেখানে যোগাযোগ করুন।"
+            elif state["intent"] == "inventory":
+                answer = "মাছের তালিকা, দাম ও মজুত প্রতিদিন বদলায়। এই অ্যাপে দোকানের বর্তমান তালিকা যুক্ত করা হয়নি, তাই আজকের তথ্য নিশ্চিত করতে Messenger বা WhatsApp-এ যোগাযোগ করুন।"
+            elif state["intent"] == "policy":
+                answer = "অর্ডার আগের দিন করলে সাধারণত পরের দিন পাঠানো হয়। আপনার এলাকার ডেলিভারি, মাছের সতেজতা ও নির্দিষ্ট পণ্যের তথ্য Messenger বা WhatsApp-এ নিশ্চিত করে নিন।"
             else:
-                answer = "I can help check fictional demo stock, look up a demo order ID, or find information in the demo documents."
+                answer = "আমি মাছের তালিকা, প্রতিদিনের দাম, ডেলিভারি ও অর্ডার সম্পর্কে সাহায্য করতে পারি। বর্তমান দাম বা মজুত জানতে Messenger বা WhatsApp-এ যোগাযোগ করুন।"
             response = {"answer": answer, "citations": [], "abstained": False}
         return {
             "response": response,
@@ -237,11 +267,10 @@ def build_fish_fello_graph(*, checkpointer: Any, primary_model: Any, fallback_mo
     def validate_response(state: FishFelloState) -> dict[str, Any]:
         response = state["response"]
         text = str(response.get("answer", ""))
-        language = "bn" if re.search(r"[\u0980-\u09FF]", state["user_text"]) else "en"
         checked = validate_customer_reply(
             AssistantReply(
                 intent=state["intent"],
-                language=language,
+                language="bn",
                 customer_facing_text=text or "A staff member needs to help with this request.",
                 citations=response.get("citations", []),
                 confidence=1.0,

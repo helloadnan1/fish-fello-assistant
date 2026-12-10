@@ -7,7 +7,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field, ValidationError
 
-from fish_fello.config import INVENTORY_PATH, ORDERS_PATH
+from fish_fello.db import get_cursor
 
 
 class InventoryInput(BaseModel):
@@ -29,17 +29,7 @@ class PrepareOrderInput(BaseModel):
     customer_note: str = ""
 
 
-def _read_json(path: Any) -> dict[str, Any]:
-    try:
-        with path.open(encoding="utf-8") as file:
-            data = json.load(file)
-    except FileNotFoundError as exc:
-        raise RuntimeError(f"Demo data file is missing: {path.name}") from exc
-    except json.JSONDecodeError as exc:
-        raise RuntimeError(f"Demo data file is not valid JSON: {path.name}") from exc
-    if not isinstance(data, dict):
-        raise RuntimeError(f"Demo data file has the wrong format: {path.name}")
-    return data
+
 
 
 def _validate(model: type[BaseModel], values: dict[str, Any]) -> BaseModel:
@@ -54,59 +44,65 @@ def _validate(model: type[BaseModel], values: dict[str, Any]) -> BaseModel:
 
 
 def check_inventory(fish_id: str | None = None) -> dict[str, Any]:
-    """Return listed fictional stock and price, optionally for one fish ID."""
     args = _validate(InventoryInput, {"fish_id": fish_id})
-    data = _read_json(INVENTORY_PATH)
-    items = data.get("items")
-    if not isinstance(items, list):
-        raise RuntimeError("Inventory demo data has no valid items list.")
-    listed = [item for item in items if isinstance(item, dict) and item.get("listed") is True]
-    if args.fish_id:
-        listed = [item for item in listed if item.get("id", "").casefold() == args.fish_id.casefold()]
-        if not listed:
-            raise ValueError(f"No listed demo fish found for id '{args.fish_id}'.")
-    return {"demo": True, "disclaimer": data.get("disclaimer", "DEMO CONTENT"), "items": listed}
+    with get_cursor() as cur:
+        if args.fish_id:
+            cur.execute(
+                "SELECT fish_id AS id, name_en, name_bn, price_per_kg, stock_kg "
+                "FROM stock_items WHERE listed = true AND fish_id = %s",
+                (args.fish_id,),
+            )
+        else:
+            cur.execute(
+                "SELECT fish_id AS id, name_en, name_bn, price_per_kg, stock_kg "
+                "FROM stock_items WHERE listed = true"
+            )
+        items = [dict(row) for row in cur.fetchall()]
+    if args.fish_id and not items:
+        raise ValueError(f"No listed fish found for id '{args.fish_id}'.")
+    return {"items": items}
 
 
 def lookup_order_status(order_id: str) -> dict[str, Any]:
-    """Look up a synthetic order by its demo ID."""
     args = _validate(OrderStatusInput, {"order_id": order_id})
-    data = _read_json(ORDERS_PATH)
-    orders = data.get("orders")
-    if not isinstance(orders, list):
-        raise RuntimeError("Order demo data has no valid orders list.")
-    order = next(
-        (row for row in orders if isinstance(row, dict) and row.get("order_id", "").casefold() == args.order_id.casefold()),
-        None,
-    )
+    numeric = args.order_id.upper().removeprefix("FF-").strip()
+    if not numeric.isdigit():
+        raise ValueError(f"'{args.order_id}' is not a valid order reference.")
+    with get_cursor() as cur:
+        cur.execute(
+            "SELECT id, status, area, items, staff_note FROM orders WHERE id = %s",
+            (int(numeric),),
+        )
+        order = cur.fetchone()
     if order is None:
-        raise ValueError(f"Demo order '{args.order_id}' was not found.")
-    return {"demo": True, "disclaimer": data.get("disclaimer", "DEMO CONTENT"), "order": order}
+        raise ValueError(f"Order 'FF-{numeric}' was not found.")
+    return {"order": dict(order)}
 
 
 def prepare_order_request(
     items: list[dict[str, Any]], area: str, customer_note: str = ""
 ) -> dict[str, Any]:
-    """Prepare an in-memory request for staff review; never confirms or saves it."""
-    args = _validate(
-        PrepareOrderInput,
-        {"items": items, "area": area, "customer_note": customer_note},
-    )
-    inventory = _read_json(INVENTORY_PATH)
-    known_ids = {
-        row.get("id")
-        for row in inventory.get("items", [])
-        if isinstance(row, dict) and row.get("listed") is True
-    }
+    args = _validate(PrepareOrderInput, {"items": items, "area": area, "customer_note": customer_note})
+    with get_cursor() as cur:
+        cur.execute("SELECT fish_id FROM stock_items WHERE listed = true")
+        known_ids = {row["fish_id"] for row in cur.fetchall()}
     unknown = [item.fish_id for item in args.items if item.fish_id not in known_ids]
     if unknown:
-        raise ValueError(f"Unknown or unlisted demo fish id(s): {', '.join(unknown)}")
+        raise ValueError(f"Unknown or unlisted fish id(s): {', '.join(unknown)}")
+
+    import json
+    with get_cursor(commit=True) as cur:
+        cur.execute(
+            "INSERT INTO orders (items, area, note, status) VALUES (%s, %s, %s, 'pending_review') RETURNING id",
+            (json.dumps([item.model_dump() for item in args.items]), args.area, args.customer_note),
+        )
+        order_id = cur.fetchone()["id"]
+
     return {
-        "demo": True,
         "status": "pending_review",
-        "message": "Prepared for staff review only; this is not a confirmed order.",
+        "order_id": f"FF-{order_id}",
+        "message": "Saved for staff review only; this is not a confirmed order.",
         "area": args.area,
         "items": [item.model_dump() for item in args.items],
         "customer_note": args.customer_note,
     }
-

@@ -5,7 +5,7 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 from typing import Any, Literal
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, Depends, Header
 from pydantic import BaseModel, Field
 from langgraph.types import Command
 
@@ -13,6 +13,8 @@ from fish_fello.graph import open_persistent_fish_fello_graph
 from fish_fello.guardrails import redact_personal_data, validate_customer_input
 from fish_fello.models import build_chat_models
 from fish_fello.schemas import ToolRequest
+from fish_fello.db import get_cursor
+from fish_fello.config import STAFF_API_KEY, has_staff_api_key
 
 
 class ChatRequest(BaseModel):
@@ -52,6 +54,30 @@ class PendingReview(BaseModel):
     request: dict[str, Any]
 
 
+class StockItemUpdate(BaseModel):
+    """One fish to correct (if fish_id exists) or add (if it's new)."""
+
+    fish_id: str = Field(min_length=1)
+    name_bn: str = Field(min_length=1)
+    name_en: str | None = None
+    price_per_kg: float = Field(gt=0)
+    stock_kg: float = Field(ge=0)
+    listed: bool = True
+
+    model_config = {"extra": "forbid"}
+
+
+class StockUpdateRequest(BaseModel):
+    items: list[StockItemUpdate] = Field(min_length=1)
+
+    model_config = {"extra": "forbid"}
+
+
+class StockUpdateResponse(BaseModel):
+    updated: list[str]
+    created: list[str]
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Open one persistent local graph for the life of the API process."""
@@ -65,7 +91,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="Fish Fello Smart Order Assistant (Demo)",
+    title="Fish Fello Smart Order Assistant",
     description="Local student project API using synthetic Fish Fello data only.",
     version="0.1.0",
     lifespan=lifespan,
@@ -79,22 +105,24 @@ def _workflow(request: Request):
     return workflow
 
 
+def require_staff(x_staff_key: str = Header(...)) -> None:
+    if not has_staff_api_key() or x_staff_key != STAFF_API_KEY:
+        raise HTTPException(status_code=401, detail="Invalid or missing staff key.")
+
+
 @app.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok", "mode": "fictional demo"}
 
 
 @app.get("/staff/reviews", response_model=list[PendingReview])
-def pending_reviews(request: Request) -> list[PendingReview]:
+def pending_reviews(request: Request, _: None = Depends(require_staff)) -> list[PendingReview]:
     """List paused review requests saved in the local graph checkpoints."""
     workflow = _workflow(request)
     checkpointer = getattr(workflow, "checkpointer", None)
     if checkpointer is None:
         raise HTTPException(status_code=503, detail="Review checkpoint storage is unavailable.")
 
-    # Finish reading the SQLite checkpoint iterator before calling get_state.
-    # The iterator can hold the checkpointer's database lock; reading state
-    # from inside that loop can block the staff page indefinitely.
     conversation_ids: list[str] = []
     seen_threads: set[str] = set()
     for saved in checkpointer.list(None):
@@ -158,6 +186,7 @@ def staff_review(
     conversation_id: str,
     payload: StaffDecisionRequest,
     request: Request,
+    _: None = Depends(require_staff),
 ) -> StaffDecisionResponse:
     """Resume an interrupted conversation with a staff approve/reject choice."""
     if not conversation_id.strip() or len(conversation_id) > 128:
@@ -165,8 +194,15 @@ def staff_review(
     workflow = _workflow(request)
     config = {"configurable": {"thread_id": conversation_id}}
     snapshot = workflow.get_state(config)
-    if not snapshot.values.get("pending_request") or "staff_approval" not in snapshot.next:
+    pending = snapshot.values.get("pending_request")
+    if not pending or "staff_approval" not in snapshot.next:
         raise HTTPException(status_code=409, detail="This conversation has no pending staff review.")
+
+    order_id = pending.get("order_id")
+    if not order_id:
+        raise HTTPException(status_code=500, detail="Pending request is missing an order_id.")
+
+    _apply_staff_decision(order_id, payload.decision, payload.staff_note, pending)
 
     try:
         result = workflow.invoke(
@@ -186,3 +222,75 @@ def staff_review(
         decision=payload.decision,
     )
 
+
+@app.post("/staff/stock", response_model=StockUpdateResponse)
+def update_stock(
+    payload: StockUpdateRequest,
+    _: None = Depends(require_staff),
+) -> StockUpdateResponse:
+    """Correct existing fish (name/price/stock/listed) or add brand-new ones."""
+    updated: list[str] = []
+    created: list[str] = []
+    with get_cursor(commit=True) as cur:
+        for item in payload.items:
+            cur.execute("SELECT 1 FROM stock_items WHERE fish_id = %s", (item.fish_id,))
+            exists = cur.fetchone() is not None
+            cur.execute(
+                """
+                INSERT INTO stock_items (fish_id, name_bn, name_en, price_per_kg, stock_kg, listed)
+                VALUES (%s, %s, %s, %s, %s, %s)
+                ON CONFLICT (fish_id) DO UPDATE SET
+                    name_bn = EXCLUDED.name_bn,
+                    name_en = EXCLUDED.name_en,
+                    price_per_kg = EXCLUDED.price_per_kg,
+                    stock_kg = EXCLUDED.stock_kg,
+                    listed = EXCLUDED.listed
+                """,
+                (item.fish_id, item.name_bn, item.name_en, item.price_per_kg, item.stock_kg, item.listed),
+            )
+            (created if not exists else updated).append(item.fish_id)
+    return StockUpdateResponse(updated=updated, created=created)
+
+
+def _apply_staff_decision(
+    order_id: str,
+    decision: Literal["approve", "reject"],
+    staff_note: str,
+    pending: dict[str, Any],
+) -> None:
+    """Write the staff decision to `orders`, decrementing stock on approve — one transaction."""
+    numeric_id = order_id.removeprefix("FF-")
+
+    with get_cursor(commit=True) as cur:
+        if decision == "approve":
+            for item in pending.get("items", []):
+                cur.execute(
+                    """
+                    UPDATE stock_items
+                    SET stock_kg = stock_kg - %s
+                    WHERE fish_id = %s AND stock_kg >= %s
+                    """,
+                    (item["quantity_kg"], item["fish_id"], item["quantity_kg"]),
+                )
+                if cur.rowcount == 0:
+                    raise HTTPException(
+                        status_code=409,
+                        detail=f"Not enough stock for fish_id {item['fish_id']} to approve this order.",
+                    )
+            cur.execute(
+                """
+                UPDATE orders
+                SET status = 'approved', decided_at = now(), staff_note = %s
+                WHERE id = %s
+                """,
+                (staff_note, numeric_id),
+            )
+        else:
+            cur.execute(
+                """
+                UPDATE orders
+                SET status = 'rejected', decided_at = now(), staff_note = %s
+                WHERE id = %s
+                """,
+                (staff_note, numeric_id),
+            )

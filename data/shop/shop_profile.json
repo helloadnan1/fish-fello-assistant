@@ -1,0 +1,54 @@
+{
+  "record_type": "owner_confirmed_operating_context",
+  "approval_source": "shop owner information provided by project maintainer",
+  "updated_at": "2026-12-02",
+  "language": {
+    "customer_inputs": ["Bangla", "Banglish"],
+    "customer_replies": "Bangla"
+  },
+  "ordering": {
+    "current_channels": ["Messenger", "WhatsApp"],
+    "current_process": "Manual order handling",
+    "future_project_ordering": "The project is intended to accept orders after it is ready and live; not enabled yet",
+    "payment_method": "Cash on delivery",
+    "online_payment_available": false,
+    "typical_lead_time": "An order placed one day in advance is generally sent the following day"
+  },
+  "delivery": {
+    "intended_area_scope": "Chittagong town areas",
+    "example_areas": ["Chawkbazar", "Bohaddarhat", "Khulshi", "Halishahar"],
+    "exact_service_area_list": "To be provided later",
+    "delivery_charge": "Not provided"
+  },
+  "catalogue_and_pricing": {
+    "daily_price_changes": true,
+    "live_catalogue_available_to_project": false,
+    "stock_available_to_project": false,
+    "fish_and_daily_prices": "To be provided later"
+  },
+  "customer_service": {
+    "priorities": [
+      "Provide the fish the customer requested when available",
+      "Maintain customer satisfaction",
+      "Deliver on time"
+    ],
+    "questions_to_support": [
+      "Available fish and prices",
+      "Freshness",
+      "Shrimp without jelly",
+      "Hilsa availability",
+      "Hilsa roe availability",
+      "Expected delivery time"
+    ],
+    "packaging_note": "Fish are delivered in boxes; owner says the packing is intended to keep fish suitable for up to three days. Do not turn this into a guarantee without approved wording."
+  },
+  "offers": {
+    "previous_offer_active": false,
+    "current_offer_rules": "To be discussed later"
+  },
+  "sourcing_and_market_prices": {
+    "owner_description": "The shop's fish are sourced from fishing boats and are brought in during the morning. Market prices vary by area and day.",
+    "approved_customer_wording": "To be provided later",
+    "competitor_comparisons_allowed": false
+  }
+}
