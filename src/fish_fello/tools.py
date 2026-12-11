@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 import json
+import re
 from typing import Any
 
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field, ValidationError, field_validator
 
 from fish_fello.db import get_cursor
+
+BD_PHONE_RE = re.compile(r"^01[3-9]\d{8}$")
+
 
 
 class InventoryInput(BaseModel):
@@ -27,7 +31,17 @@ class RequestedItem(BaseModel):
 class PrepareOrderInput(BaseModel):
     items: list[RequestedItem] = Field(min_length=1)
     area: str = Field(min_length=1)
+    customer_name: str = Field(min_length=1)
+    customer_phone: str = Field(min_length=1)
     customer_note: str = ""
+
+    @field_validator("customer_phone")
+    @classmethod
+    def phone_must_be_valid_bd_number(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not BD_PHONE_RE.match(cleaned):
+            raise ValueError("Phone must be an 11-digit Bangladeshi number starting with 01 (e.g. 017XXXXXXXX).")
+        return cleaned
 
 
 
@@ -92,21 +106,63 @@ def lookup_order_status(order_id: str) -> dict[str, Any]:
 
 
 def prepare_order_request(
-    items: list[dict[str, Any]], area: str, customer_note: str = ""
+    items: list[dict[str, Any]],
+    area: str,
+    customer_name: str,
+    customer_phone: str,
+    customer_note: str = "",
 ) -> dict[str, Any]:
-    args = _validate(PrepareOrderInput, {"items": items, "area": area, "customer_note": customer_note})
+    args = _validate(
+        PrepareOrderInput,
+        {
+            "items": items,
+            "area": area,
+            "customer_name": customer_name,
+            "customer_phone": customer_phone,
+            "customer_note": customer_note,
+        },
+    )
+
     with get_cursor() as cur:
-        cur.execute("SELECT fish_id FROM stock_items WHERE listed = true")
-        known_ids = {row["fish_id"] for row in cur.fetchall()}
-    unknown = [item.fish_id for item in args.items if item.fish_id not in known_ids]
+        cur.execute("SELECT fish_id, price_per_kg FROM stock_items WHERE listed = true")
+        stock = {row["fish_id"]: row["price_per_kg"] for row in cur.fetchall()}
+
+    unknown = [item.fish_id for item in args.items if item.fish_id not in stock]
     if unknown:
         raise ValueError(f"Unknown or unlisted fish id(s): {', '.join(unknown)}")
 
-    import json
+    priced_items = []
+    total_price = 0.0
+    for item in args.items:
+        price = float(stock[item.fish_id])
+        line_total = price * item.quantity_kg
+        total_price += line_total
+        priced_items.append(
+            {"fish_id": item.fish_id, "quantity_kg": item.quantity_kg, "price_per_kg": price}
+        )
+
     with get_cursor(commit=True) as cur:
         cur.execute(
-            "INSERT INTO orders (items, area, note, status) VALUES (%s, %s, %s, 'pending_review') RETURNING id",
-            (json.dumps([item.model_dump() for item in args.items]), args.area, args.customer_note),
+            """
+            INSERT INTO customers (name, phone, area)
+            VALUES (%s, %s, %s)
+            ON CONFLICT (phone) DO UPDATE SET
+                name = EXCLUDED.name,
+                area = EXCLUDED.area,
+                orders_count = customers.orders_count + 1
+            RETURNING id
+            """,
+            (args.customer_name, args.customer_phone, args.area),
+        )
+        customer_id = cur.fetchone()["id"]
+
+        cur.execute(
+            """
+            INSERT INTO orders (customer_id, items, area, note, status, total_price)
+            VALUES (%s, %s, %s, %s, 'pending_review', %s)
+            RETURNING id
+            """,
+            (customer_id, json.dumps(priced_items), args.area, args.customer_note, total_price),
         )
         order_id = cur.fetchone()["id"]
 
@@ -115,6 +171,7 @@ def prepare_order_request(
         "order_id": f"FF-{order_id}",
         "message": "Saved for staff review only; this is not a confirmed order.",
         "area": args.area,
-        "items": [item.model_dump() for item in args.items],
+        "items": priced_items,
+        "total_price": total_price,
         "customer_note": args.customer_note,
     }

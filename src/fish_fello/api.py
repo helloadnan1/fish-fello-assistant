@@ -15,6 +15,7 @@ from fish_fello.models import build_chat_models
 from fish_fello.schemas import ToolRequest
 from fish_fello.db import get_cursor
 from fish_fello.config import STAFF_API_KEY, has_staff_api_key
+from fish_fello.tools import check_inventory
 
 
 class ChatRequest(BaseModel):
@@ -80,6 +81,12 @@ class StockUpdateResponse(BaseModel):
 class NotificationCount(BaseModel):
     pending_reviews: int
 
+class InventoryItem(BaseModel):
+    id: str
+    name_bn: str
+    price_per_kg: float
+    stock_kg: float
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -142,6 +149,13 @@ def _collect_pending_reviews(workflow) -> list[PendingReview]:
 @app.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok", "mode": "fictional demo"}
+
+
+@app.get("/inventory", response_model=list[InventoryItem])
+def inventory() -> list[InventoryItem]:
+    """Public: today's listed fish, for the customer order-form dropdown."""
+    result = check_inventory()
+    return [InventoryItem(**item) for item in result["items"]]
 
 
 @app.get("/staff/reviews", response_model=list[PendingReview])

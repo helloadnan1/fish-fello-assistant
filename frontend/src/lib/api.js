@@ -32,6 +32,10 @@ export function sendChatMessage(conversationId, message, toolRequests = []) {
   });
 }
 
+export function fetchInventory() {
+  return request("/inventory");
+}
+
 export function fetchPendingReviews() {
   return request("/staff/reviews", { staff: true });
 }

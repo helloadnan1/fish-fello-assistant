@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { sendChatMessage } from "../lib/api.js";
+import { sendChatMessage, fetchInventory } from "../lib/api.js";
 
 function newConversationId() {
   return "web-" + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 }
+
+const BD_PHONE_RE = /^01[3-9]\d{8}$/;
 
 export default function CustomerChat() {
   const [conversationId] = useState(newConversationId);
@@ -13,16 +15,35 @@ export default function CustomerChat() {
   ]);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
-  const [fishId, setFishId] = useState("ilish");
-  const [qty, setQty] = useState(2);
+  const [orderLines, setOrderLines] = useState([{ fishId: "", qty: 1 }]);
+  const [fishList, setFishList] = useState([]);
   const [area, setArea] = useState("");
   const [note, setNote] = useState("");
   const [submittedSummary, setSubmittedSummary] = useState("");
+  const [customerName, setCustomerName] = useState("");
+  const [customerPhone, setCustomerPhone] = useState("");
   const scrollRef = useRef(null);
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight });
   }, [messages, view]);
+
+  useEffect(() => {
+    fetchInventory().then(setFishList).catch(() => setFishList([]));
+  }, []);
+
+  function updateLine(index, field, value) {
+    setOrderLines((lines) => lines.map((line, i) => (i === index ? { ...line, [field]: value } : line)));
+  }
+
+  function addLine() {
+    setOrderLines((lines) => [...lines, { fishId: "", qty: 1 }]);
+  }
+
+  function removeLine(index) {
+    setOrderLines((lines) => lines.filter((_, i) => i !== index));
+  }
+  
 
   async function handleSend() {
     const text = input.trim();
@@ -41,19 +62,45 @@ export default function CustomerChat() {
   }
 
   async function handleSubmitOrder() {
+    if (!customerName.trim()) {
+      alert("নাম আবশ্যক।");
+      return;
+    }
+    if (!BD_PHONE_RE.test(customerPhone.trim())) {
+      alert("সঠিক ফোন নম্বর দিন (১১ সংখ্যা, 01 দিয়ে শুরু) — যেমন: 017XXXXXXXX");
+      return;
+    }
+    const items = orderLines
+      .filter((line) => line.fishId && Number(line.qty) > 0)
+      .map((line) => ({ fish_id: line.fishId, quantity_kg: Number(line.qty) }));
+    if (items.length === 0) {
+      alert("অন্তত একটি মাছ বাছাই করুন।");
+      return;
+    }
+    const fishIds = items.map((it) => it.fish_id);
+    if (new Set(fishIds).size !== fishIds.length) {
+      alert("একই মাছ একাধিকবার বাছাই করা হয়েছে। প্রতিটি সারিতে ভিন্ন মাছ নির্বাচন করুন।");
+      return;
+    }
+
     setSending(true);
     try {
       await sendChatMessage(conversationId, "একটি অর্ডার অনুরোধ পাঠাতে চাই।", [
         {
           name: "prepare_order_request",
           arguments: {
-            items: [{ fish_id: fishId, quantity_kg: Number(qty) }],
+            items,
             area,
+            customer_name: customerName.trim(),
+            customer_phone: customerPhone.trim(),
             customer_note: note,
           },
         },
       ]);
-      setSubmittedSummary(`${fishId} (${qty} কেজি)${area ? " — " + area : ""}`);
+      const summary = items
+        .map((it) => `${fishList.find((f) => f.id === it.fish_id)?.name_bn || it.fish_id} (${it.quantity_kg} কেজি)`)
+        .join(", ");
+      setSubmittedSummary(`${summary}${area ? " — " + area : ""}`);
       setView("submitted");
     } catch (err) {
       alert(err.message);
@@ -124,13 +171,56 @@ export default function CustomerChat() {
             <div style={{ fontWeight: 600, fontSize: 16 }}>অর্ডার অনুরোধ তৈরি করুন</div>
           </div>
 
-          <Field label="মাছ (fish id)">
-            <input style={styles.textInput} value={fishId} onChange={(e) => setFishId(e.target.value)} />
+          <Field label="আপনার নাম">
+            <input style={styles.textInput} value={customerName} onChange={(e) => setCustomerName(e.target.value)} />
           </Field>
-          <Field label="পরিমাণ (কেজি)">
-            <input style={styles.textInput} type="number" min="0.5" step="0.5" value={qty} onChange={(e) => setQty(e.target.value)} />
+          <Field label="ফোন নম্বর">
+            <input
+              style={styles.textInput}
+              type="tel"
+              inputMode="numeric"
+              maxLength={11}
+              value={customerPhone}
+              onChange={(e) => setCustomerPhone(e.target.value.replace(/\D/g, ""))}
+              placeholder="01XXXXXXXXX"
+            />
           </Field>
-          <Field label="ডেলিভারি এলাকা">
+          <Field label="মাছ নির্বাচন করুন">
+            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+              {orderLines.map((line, i) => (
+                <div key={i} style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                  <select
+                    style={{ ...styles.textInput, flex: 2 }}
+                    value={line.fishId}
+                    onChange={(e) => updateLine(i, "fishId", e.target.value)}
+                  >
+                    <option value="" disabled>মাছ বাছাই করুন</option>
+                    {fishList.map((item) => {
+                      const pickedElsewhere = orderLines.some((l, j) => j !== i && l.fishId === item.id);
+                      return (
+                        <option key={item.id} value={item.id} disabled={pickedElsewhere}>
+                          {item.name_bn} — ৳{item.price_per_kg}/কেজি{pickedElsewhere ? " (নির্বাচিত)" : ""}
+                        </option>
+                      );
+                    })}
+                  </select>
+                  <input
+                    style={{ ...styles.textInput, flex: 1 }}
+                    type="number"
+                    min="0.5"
+                    step="0.5"
+                    value={line.qty}
+                    onChange={(e) => updateLine(i, "qty", e.target.value)}
+                  />
+                  {orderLines.length > 1 && (
+                    <button type="button" onClick={() => removeLine(i)} style={styles.backButton} aria-label="মুছুন">✕</button>
+                  )}
+                </div>
+              ))}
+              <button type="button" onClick={addLine} style={styles.secondaryButton}>+ আরেকটি মাছ যোগ করুন</button>
+            </div>
+          </Field>
+          <Field label="ডেলিভারি ঠিকানা">
             <input style={styles.textInput} placeholder="যেমন: আগ্রাবাদ, জিইসি" value={area} onChange={(e) => setArea(e.target.value)} />
           </Field>
           <Field label="নোট (ঐচ্ছিক)">
