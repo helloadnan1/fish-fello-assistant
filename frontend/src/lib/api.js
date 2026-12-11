@@ -59,3 +59,23 @@ export function updateStock(items) {
     body: { items },
   });
 }
+
+
+export async function uploadFishImages(fishId, fileList) {
+  const formData = new FormData();
+  for (const file of fileList) {
+    formData.append("files", file);
+  }
+
+  const res = await fetch(`/staff/stock/${fishId}/images`, {
+    method: "POST",
+    headers: { "X-Staff-Key": getStaffKey() },
+    body: formData,
+  });
+
+  if (!res.ok) {
+    const detail = await res.json().catch(() => ({}));
+    throw new Error(detail.detail || `Upload failed (${res.status})`);
+  }
+  return res.json();
+}

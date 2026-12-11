@@ -32,6 +32,9 @@ PRIMARY_MODEL = os.getenv("FISH_FELLO_PRIMARY_MODEL", "gemini-3.1-flash-lite")
 FALLBACK_MODEL = os.getenv("FISH_FELLO_FALLBACK_MODEL", "gemini-2.0-flash-lite")
 DATABASE_URL = os.getenv("DATABASE_URL", "")
 STAFF_API_KEY = os.getenv("STAFF_API_KEY", "")
+SUPABASE_URL = os.getenv("SUPABASE_URL", "")
+SUPABASE_SERVICE_KEY = os.getenv("SUPABASE_SERVICE_KEY", "")
+
 
 LANGSMITH_TRACING = os.getenv("LANGSMITH_TRACING", "false").strip().lower() == "true"
 LANGSMITH_API_KEY = os.getenv("LANGSMITH_API_KEY", "")

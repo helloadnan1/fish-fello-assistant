@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { getStaffKey, setStaffKey, fetchPendingReviews, fetchNotificationCount, decideReview, updateStock } from "../lib/api.js";
+import { getStaffKey, setStaffKey, fetchPendingReviews, fetchNotificationCount, decideReview, updateStock, uploadFishImages } from "../lib/api.js";
 
 export default function StaffPage() {
   const [key, setKey] = useState(getStaffKey());
@@ -9,6 +9,10 @@ export default function StaffPage() {
   const [error, setError] = useState("");
   const [stockForm, setStockForm] = useState({ fish_id: "", name_bn: "", name_en: "", price_per_kg: "", stock_kg: "", listed: true });
   const [stockMsg, setStockMsg] = useState("");
+  const [imageFishId, setImageFishId] = useState("");
+  const [imageFiles, setImageFiles] = useState([]);
+  const [imageMsg, setImageMsg] = useState("");
+  const [imageUrls, setImageUrls] = useState([]);
 
   function saveKey() {
     setStaffKey(keyInput.trim());
@@ -65,6 +69,25 @@ export default function StaffPage() {
     }
   }
 
+  async function handleImageUpload(e) {
+    e.preventDefault();
+    if (!imageFishId.trim()) {
+      setImageMsg("আগে fish_id লিখুন।");
+      return;
+    }
+    if (imageFiles.length === 0 || imageFiles.length > 5) {
+      setImageMsg("১ থেকে ৫টি ছবি নির্বাচন করুন।");
+      return;
+    }
+    try {
+      const res = await uploadFishImages(imageFishId.trim(), imageFiles);
+      setImageUrls(res.image_urls);
+      setImageMsg(`${res.image_urls.length}টি ছবি আপলোড হয়েছে।`);
+    } catch (err) {
+      setImageMsg("ব্যর্থ: " + err.message);
+    }
+  }
+
   if (!key) {
     return (
       <div style={{ maxWidth: 360, margin: "80px auto", fontFamily: "sans-serif" }}>
@@ -114,6 +137,33 @@ export default function StaffPage() {
           <button type="submit">Save</button>
         </form>
         {stockMsg && <p>{stockMsg}</p>}
+      </section>
+
+      <section>
+        <h3>Fish photos (replaces old set, max 5)</h3>
+        <form onSubmit={handleImageUpload} style={{ display: "flex", flexDirection: "column", gap: 8, maxWidth: 360 }}>
+          <input
+            placeholder="fish_id (e.g. ilish)"
+            value={imageFishId}
+            onChange={(e) => setImageFishId(e.target.value)}
+            required
+          />
+          <input
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            multiple
+            onChange={(e) => setImageFiles(Array.from(e.target.files))}
+          />
+          <button type="submit">Upload photos</button>
+        </form>
+        {imageMsg && <p>{imageMsg}</p>}
+        {imageUrls.length > 0 && (
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
+            {imageUrls.map((url, i) => (
+              <img key={i} src={url} alt="" style={{ width: 80, height: 80, objectFit: "cover", borderRadius: 6 }} />
+            ))}
+          </div>
+        )}
       </section>
     </div>
   );

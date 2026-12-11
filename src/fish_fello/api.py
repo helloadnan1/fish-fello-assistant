@@ -5,7 +5,7 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 from typing import Any, Literal
 
-from fastapi import FastAPI, HTTPException, Request, Depends, Header
+from fastapi import FastAPI, HTTPException, Request, Depends, Header, UploadFile, File, Form
 from pydantic import BaseModel, Field
 from langgraph.types import Command
 
@@ -16,6 +16,11 @@ from fish_fello.schemas import ToolRequest
 from fish_fello.db import get_cursor
 from fish_fello.config import STAFF_API_KEY, has_staff_api_key
 from fish_fello.tools import check_inventory
+from fish_fello.storage import replace_fish_images, get_images_for_all_fish
+
+
+MAX_IMAGE_BYTES = 5 * 1024 * 1024  # 5MB per file
+
 
 
 class ChatRequest(BaseModel):
@@ -86,6 +91,12 @@ class InventoryItem(BaseModel):
     name_bn: str
     price_per_kg: float
     stock_kg: float
+    image_urls: list[str] = Field(default_factory=list)
+
+class ImageUploadResponse(BaseModel):
+    fish_id: str
+    image_urls: list[str]
+
 
 
 @asynccontextmanager
@@ -155,7 +166,11 @@ def health() -> dict[str, str]:
 def inventory() -> list[InventoryItem]:
     """Public: today's listed fish, for the customer order-form dropdown."""
     result = check_inventory()
-    return [InventoryItem(**item) for item in result["items"]]
+    images = get_images_for_all_fish()
+    return [
+        InventoryItem(**item, image_urls=images.get(item["id"], []))
+        for item in result["items"]
+    ]
 
 
 @app.get("/staff/reviews", response_model=list[PendingReview])
@@ -281,6 +296,35 @@ def update_stock(
             )
             (created if not exists else updated).append(item.fish_id)
     return StockUpdateResponse(updated=updated, created=created)
+
+
+@app.post("/staff/stock/{fish_id}/images", response_model=ImageUploadResponse)
+async def upload_fish_images(
+    fish_id: str,
+    files: list[UploadFile] = File(...),
+    _: None = Depends(require_staff),
+) -> ImageUploadResponse:
+    """Replace this fish's photos with a new set (max 5) — call after a fresh catch arrives."""
+    if len(files) > 5:
+        raise HTTPException(status_code=422, detail="Maximum 5 images per fish.")
+    payload = []
+    for f in files:
+        content = await f.read()
+        if len(content) > MAX_IMAGE_BYTES:
+            raise HTTPException(status_code=422, detail=f"{f.filename} exceeds 5MB.")
+        if f.content_type not in {"image/jpeg", "image/png", "image/webp"}:
+            raise HTTPException(status_code=422, detail=f"{f.filename} must be JPEG, PNG, or WebP.")
+        payload.append((content, f.content_type))
+
+    try:
+        urls = replace_fish_images(fish_id, payload)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+    return ImageUploadResponse(fish_id=fish_id, image_urls=urls)
+
 
 
 def _apply_staff_decision(
