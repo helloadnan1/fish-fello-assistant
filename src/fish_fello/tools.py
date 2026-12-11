@@ -12,6 +12,7 @@ from fish_fello.db import get_cursor
 
 class InventoryInput(BaseModel):
     fish_id: str | None = Field(default=None, min_length=1)
+    query_text: str = ""
 
 
 class OrderStatusInput(BaseModel):
@@ -43,8 +44,8 @@ def _validate(model: type[BaseModel], values: dict[str, Any]) -> BaseModel:
         raise ValueError(f"Invalid tool input: {details}") from exc
 
 
-def check_inventory(fish_id: str | None = None) -> dict[str, Any]:
-    args = _validate(InventoryInput, {"fish_id": fish_id})
+def check_inventory(fish_id: str | None = None, query_text: str = "") -> dict[str, Any]:
+    args = _validate(InventoryInput, {"fish_id": fish_id, "query_text": query_text})
     with get_cursor() as cur:
         if args.fish_id:
             cur.execute(
@@ -60,6 +61,17 @@ def check_inventory(fish_id: str | None = None) -> dict[str, Any]:
         items = [dict(row) for row in cur.fetchall()]
     if args.fish_id and not items:
         raise ValueError(f"No listed fish found for id '{args.fish_id}'.")
+
+    if args.query_text.strip():
+        needle = args.query_text.casefold()
+        matched = [
+            item for item in items
+            if item["name_bn"] in args.query_text
+            or item["id"].casefold() in needle
+        ]
+        if matched:
+            items = matched
+
     return {"items": items}
 
 

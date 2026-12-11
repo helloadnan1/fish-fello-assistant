@@ -108,6 +108,8 @@ def build_fish_fello_graph(*, checkpointer: Any, primary_model: Any, fallback_mo
             match = re.search(r"FF-DEMO-\d+", clean_text, re.I)
             if match:
                 requests = [ToolRequest(name="lookup_order_status", arguments={"order_id": match.group(0)}).model_dump()]
+        if not requests and intent == "inventory":
+            requests = [ToolRequest(name="check_inventory", arguments={"query_text": clean_text}).model_dump()]
         return {
             "user_text": clean_text,
             "intent": intent,
@@ -220,17 +222,13 @@ def build_fish_fello_graph(*, checkpointer: Any, primary_model: Any, fallback_mo
                 items = inventory_tool["result"].get("items", [])
                 if items:
                     item_lines = [
-                        f"- {item.get('name_bn') or item.get('name_en', item.get('id', 'মাছ'))}: "
-                        f"প্রতি কেজি ৳{item.get('price_per_kg')}; ডেমো তালিকায় মজুত {item.get('stock_kg')} কেজি"
+                        f"- {item.get('name_bn') or item.get('id', 'মাছ')}: "
+                        f"প্রতি কেজি ৳{item.get('price_per_kg')}; মজুত {item.get('stock_kg')} কেজি"
                         for item in items
                     ]
-                    answer = (
-                        "ডেমো তালিকার তথ্য (বর্তমান মজুত নয়):\n"
-                        + "\n".join(item_lines)
-                        + "\nঅর্ডারের আগে স্টাফের কাছ থেকে বর্তমান মজুত নিশ্চিত করে নিন।"
-                    )
+                    answer = "\n".join(item_lines) + "\nঅর্ডার করতে নিচের 'অর্ডার অনুরোধ পাঠান' বাটনে চাপুন।"
                 else:
-                    answer = "ডেমো তালিকায় কোনো মাছ পাওয়া যায়নি। বর্তমান মজুত জানতে স্টাফের সঙ্গে যোগাযোগ করুন।"
+                    answer = "কোনো মাছ পাওয়া যায়নি। স্টাফের সঙ্গে যোগাযোগ করুন।"
             elif status_tool:
                 order = status_tool["result"].get("order", {})
                 answer = (
@@ -247,22 +245,14 @@ def build_fish_fello_graph(*, checkpointer: Any, primary_model: Any, fallback_mo
             }
         else:
             if state["intent"] == "prepare_order":
-                answer = "অর্ডার এখন Messenger বা WhatsApp-এ নেওয়া হচ্ছে। এই অ্যাপে অর্ডার গ্রহণ এখনো চালু হয়নি। মাছ, পরিমাণ ও ডেলিভারি এলাকা জানিয়ে সেখানে অর্ডার করুন।"
+                answer = "অর্ডার দিতে চ্যাটের নিচে 'অর্ডার অনুরোধ পাঠান' বাটনে চাপুন। সেখানে মাছ, পরিমাণ ও এলাকা দিয়ে অনুরোধ পাঠাতে পারবেন।"
             elif state["intent"] == "order_status":
-                answer = "অর্ডার Messenger বা WhatsApp-এ ম্যানুয়ালি পরিচালিত হচ্ছে। আপনার অর্ডারের বর্তমান অবস্থা জানতে যে মাধ্যমে অর্ডার করেছিলেন সেখানে যোগাযোগ করুন।"
-            elif state["intent"] == "inventory":
-                answer = "মাছের তালিকা, দাম ও মজুত প্রতিদিন বদলায়। এই অ্যাপে দোকানের বর্তমান তালিকা যুক্ত করা হয়নি, তাই আজকের তথ্য নিশ্চিত করতে Messenger বা WhatsApp-এ যোগাযোগ করুন।"
+                answer = "আপনার অর্ডার নম্বর (যেমন FF-12) জানালে আমি অবস্থা জানাতে পারব।"
             elif state["intent"] == "policy":
-                answer = "অর্ডার আগের দিন করলে সাধারণত পরের দিন পাঠানো হয়। আপনার এলাকার ডেলিভারি, মাছের সতেজতা ও নির্দিষ্ট পণ্যের তথ্য Messenger বা WhatsApp-এ নিশ্চিত করে নিন।"
+                answer = "অর্ডার আগের দিন করলে সাধারণত পরের দিন পাঠানো হয়। নির্দিষ্ট তথ্যের জন্য স্টাফের সঙ্গে যোগাযোগ করুন।"
             else:
-                answer = "আমি মাছের তালিকা, প্রতিদিনের দাম, ডেলিভারি ও অর্ডার সম্পর্কে সাহায্য করতে পারি। বর্তমান দাম বা মজুত জানতে Messenger বা WhatsApp-এ যোগাযোগ করুন।"
+                answer = "আমি মাছের তালিকা, দাম ও অর্ডার সম্পর্কে সাহায্য করতে পারি। মাছের নাম বলুন অথবা অর্ডার করতে বাটনে চাপুন।"
             response = {"answer": answer, "citations": [], "abstained": False}
-        return {
-            "response": response,
-            "last_user_text": state["user_text"],
-            "last_answer": str(response.get("answer", "")),
-            "last_intent": state["intent"],
-        }
 
     def validate_response(state: FishFelloState) -> dict[str, Any]:
         response = state["response"]
