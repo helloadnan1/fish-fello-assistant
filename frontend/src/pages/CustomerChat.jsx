@@ -22,6 +22,7 @@ export default function CustomerChat() {
   const [submittedSummary, setSubmittedSummary] = useState("");
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
+  const [bkashTxnId, setBkashTxnId] = useState("");
   const scrollRef = useRef(null);
 
   useEffect(() => {
@@ -43,7 +44,12 @@ export default function CustomerChat() {
   function removeLine(index) {
     setOrderLines((lines) => lines.filter((_, i) => i !== index));
   }
-  
+
+  const runningTotal = orderLines.reduce((sum, line) => {
+    const fish = fishList.find((f) => f.id === line.fishId);
+    if (!fish || !line.qty) return sum;
+    return sum + fish.price_per_kg * Number(line.qty);
+  }, 0);
 
   async function handleSend() {
     const text = input.trim();
@@ -82,6 +88,10 @@ export default function CustomerChat() {
       alert("একই মাছ একাধিকবার বাছাই করা হয়েছে। প্রতিটি সারিতে ভিন্ন মাছ নির্বাচন করুন।");
       return;
     }
+    if (!bkashTxnId.trim()) {
+      alert("বিকাশ ট্রানজেকশন নম্বর আবশ্যক।");
+      return;
+    }
 
     setSending(true);
     try {
@@ -93,6 +103,7 @@ export default function CustomerChat() {
             area,
             customer_name: customerName.trim(),
             customer_phone: customerPhone.trim(),
+            bkash_transaction_id: bkashTxnId.trim(),
             customer_note: note,
           },
         },
@@ -168,7 +179,7 @@ export default function CustomerChat() {
         <div style={styles.formView}>
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
             <button onClick={() => setView("chat")} aria-label="পেছনে যান" style={styles.backButton}>←</button>
-            <div style={{ fontWeight: 600, fontSize: 16 }}>অর্ডার অনুরোধ তৈরি করুন</div>
+            <div style={{ fontWeight: 600, fontSize: 16, color: "var(--text)" }}>অর্ডার অনুরোধ তৈরি করুন</div>
           </div>
 
           <Field label="আপনার নাম">
@@ -185,12 +196,13 @@ export default function CustomerChat() {
               placeholder="01XXXXXXXXX"
             />
           </Field>
+
           <Field label="মাছ নির্বাচন করুন">
             <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
               {orderLines.map((line, i) => (
                 <div key={i} style={{ display: "flex", gap: 8, alignItems: "center" }}>
                   <select
-                    style={{ ...styles.textInput, flex: 2 }}
+                    style={{ ...styles.textInput, flex: 2, minWidth: 0, width: "100%" }}
                     value={line.fishId}
                     onChange={(e) => updateLine(i, "fishId", e.target.value)}
                   >
@@ -205,7 +217,7 @@ export default function CustomerChat() {
                     })}
                   </select>
                   <input
-                    style={{ ...styles.textInput, flex: 1 }}
+                    style={{ ...styles.textInput, flex: 1, minWidth: 0, width: "100%" }}
                     type="number"
                     min="0.5"
                     step="0.5"
@@ -213,13 +225,33 @@ export default function CustomerChat() {
                     onChange={(e) => updateLine(i, "qty", e.target.value)}
                   />
                   {orderLines.length > 1 && (
-                    <button type="button" onClick={() => removeLine(i)} style={styles.backButton} aria-label="মুছুন">✕</button>
+                    <button type="button" onClick={() => removeLine(i)} style={{ ...styles.backButton, flexShrink: 0 }} aria-label="মুছুন">✕</button>
                   )}
                 </div>
               ))}
               <button type="button" onClick={addLine} style={styles.secondaryButton}>+ আরেকটি মাছ যোগ করুন</button>
             </div>
           </Field>
+
+          <div style={styles.totalBox}>
+            <span>মোট</span>
+            <span style={styles.totalAmount}>৳{runningTotal.toFixed(2)}</span>
+          </div>
+
+          <div style={styles.bkashCard}>
+            <div style={styles.bkashCardRow}>
+              <span style={styles.bkashCardLabel}>শপের বিকাশ নম্বর (Send Money)</span>
+              <span style={styles.bkashCardNumber}>{import.meta.env.VITE_SHOP_BKASH_NUMBER}</span>
+            </div>
+            <div style={styles.bkashCardHint}>উপরের নম্বরে মোট পরিমাণ বিকাশ করে নিচে ট্রানজেকশন নম্বর লিখুন।</div>
+            <input
+              style={{ ...styles.textInput, background: "#FFFFFF", marginTop: 10 }}
+              value={bkashTxnId}
+              onChange={(e) => setBkashTxnId(e.target.value)}
+              placeholder="বিকাশ ট্রানজেকশন নম্বর, যেমন: 8N7A6B5C4D"
+            />
+          </div>
+
           <Field label="ডেলিভারি ঠিকানা">
             <input style={styles.textInput} placeholder="যেমন: আগ্রাবাদ, জিইসি" value={area} onChange={(e) => setArea(e.target.value)} />
           </Field>
@@ -240,7 +272,7 @@ export default function CustomerChat() {
       {view === "submitted" && (
         <div style={styles.submittedView}>
           <div style={styles.checkCircle}>✓</div>
-          <div style={{ fontWeight: 600, fontSize: 16 }}>অনুরোধ পাঠানো হয়েছে</div>
+          <div style={{ fontWeight: 600, fontSize: 16, color: "var(--text)" }}>অনুরোধ পাঠানো হয়েছে</div>
           <div style={{ fontSize: 13.5, color: "var(--muted)", textAlign: "center", lineHeight: 1.6, maxWidth: 280 }}>
             {submittedSummary} — স্টাফ এটি পর্যালোচনা করে মজুত ও ডেলিভারি নিশ্চিত করার পর আপনার সাথে যোগাযোগ করবেন। এটি এখনো নিশ্চিত অর্ডার নয়।
           </div>
@@ -254,29 +286,86 @@ export default function CustomerChat() {
 function Field({ label, children }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-      <label style={{ fontSize: 13, color: "var(--muted)", fontWeight: 500 }}>{label}</label>
+      <label style={{ fontSize: 13, color: "var(--text)", fontWeight: 600 }}>{label}</label>
       {children}
     </div>
   );
 }
 
 const styles = {
-  phone: { maxWidth: 480, margin: "0 auto", minHeight: "100vh", background: "var(--page-bg)", display: "flex", flexDirection: "column" },
-  header: { background: "var(--header-bg)", padding: "18px 20px 16px", display: "flex", flexDirection: "column", gap: 2 },
+  phone: {
+    maxWidth: 480,
+    margin: "0 auto",
+    height: "100vh",
+    overflowY: "auto",
+    background: "var(--page-bg)",
+    display: "flex",
+    flexDirection: "column",
+  },
+  header: {
+    position: "sticky",
+    top: 0,
+    zIndex: 10,
+    background: "var(--header-bg)",
+    padding: "18px 20px 16px",
+    display: "flex",
+    flexDirection: "column",
+    gap: 2,
+  },
   headerRow: { display: "flex", alignItems: "center", gap: 10 },
   logo: { width: 30, height: 30, borderRadius: "50%", background: "var(--accent)" },
   brand: { fontFamily: "'Fraunces', serif", fontWeight: 600, fontSize: 21, color: "#F6F1E7" },
   subtitle: { fontSize: 13, color: "#BBD6DE", marginLeft: 40 },
-  messages: { flex: 1, overflowY: "auto", padding: "16px 16px 10px", display: "flex", flexDirection: "column", gap: 10 },
+  messages: { flex: 1, padding: "16px 16px 10px", display: "flex", flexDirection: "column", gap: 10 },
   ctaButton: { width: "100%", background: "var(--accent)", color: "#F3F8F9", border: "none", borderRadius: 12, padding: 11, fontWeight: 600, fontSize: 14.5 },
-  inputBar: { background: "#FFFFFF", borderTop: "1px solid var(--border)", padding: "10px 14px", display: "flex", alignItems: "center", gap: 10 },
-  input: { flex: 1, border: "1px solid var(--border)", borderRadius: 999, padding: "10px 14px", fontSize: 14, background: "#F3F8F9" },
+  inputBar: { background: "#FFFFFF", borderTop: "1px solid var(--border)", padding: "10px 14px", display: "flex", alignItems: "center", gap: 10, position: "sticky", bottom: 0 },
+  input: { flex: 1, border: "1px solid var(--border)", borderRadius: 999, padding: "10px 14px", fontSize: 14, background: "#F3F8F9", color: "var(--text)" },
   sendButton: { width: 38, height: 38, borderRadius: "50%", border: "none", background: "var(--header-bg)", color: "#F6F1E7" },
-  formView: { flex: 1, overflowY: "auto", padding: "18px 18px 14px", display: "flex", flexDirection: "column", gap: 16 },
-  backButton: { border: "none", background: "none", padding: 4 },
-  textInput: { border: "1px solid var(--border)", borderRadius: 10, padding: "10px 12px", fontSize: 14, background: "#FFF", fontFamily: "inherit" },
+  formView: { flex: 1, padding: "18px 18px 14px", display: "flex", flexDirection: "column", gap: 16 },
+  backButton: { border: "none", background: "none", padding: 4, color: "var(--text)" },
+  textInput: {
+    border: "1px solid var(--border)",
+    borderRadius: 10,
+    padding: "10px 12px",
+    fontSize: 14,
+    background: "#F6FAFB",
+    color: "var(--text)",
+    fontFamily: "inherit",
+  },
+  totalBox: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    background: "var(--header-bg)",
+    color: "#F6F1E7",
+    borderRadius: 12,
+    padding: "12px 16px",
+    fontSize: 14.5,
+    fontWeight: 600,
+  },
+  totalAmount: { fontSize: 19, fontWeight: 700 },
+  bkashCard: {
+    background: "#EFF7F4",
+    border: "1px solid #BFE0D4",
+    borderRadius: 12,
+    padding: "12px 14px",
+  },
+  bkashCardRow: { display: "flex", flexDirection: "column", gap: 2, marginBottom: 6 },
+  bkashCardLabel: { fontSize: 12.5, color: "var(--muted)", fontWeight: 500 },
+  bkashCardNumber: { fontSize: 18, fontWeight: 700, color: "#1C6E4A", letterSpacing: 0.5 },
+  bkashCardHint: { fontSize: 12.5, color: "var(--text)", lineHeight: 1.5 },
   disclaimer: { background: "#F5EAD0", border: "1px solid #E2CE9C", borderRadius: 10, padding: "10px 12px", fontSize: 12.5, color: "#6B4F12", lineHeight: 1.5 },
   submittedView: { flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 14, padding: 32 },
   checkCircle: { width: 56, height: 56, borderRadius: "50%", background: "#DCEEE4", display: "flex", alignItems: "center", justifyContent: "center", color: "#2F6B52", fontWeight: 700 },
-  secondaryButton: { marginTop: 6, background: "none", border: "1.5px solid var(--header-bg)", color: "var(--header-bg)", borderRadius: 10, padding: "9px 18px", fontWeight: 600, fontSize: 13.5 },
+  secondaryButton: {
+    marginTop: 6,
+    background: "#EAF2F4",
+    border: "1.5px solid var(--accent)",
+    color: "var(--header-bg)",
+    borderRadius: 10,
+    padding: "9px 18px",
+    fontWeight: 600,
+    fontSize: 13.5,
+    fontFamily: "inherit",
+  },
 };

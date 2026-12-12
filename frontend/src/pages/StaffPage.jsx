@@ -14,6 +14,7 @@ const EMPTY_STOCK_FORM = {
   fish_id: "",
   banglish_tag: "",
   name_bn: "",
+  name_variants: "",
   price_per_kg: "",
   stock_kg: "",
   listed: true,
@@ -93,31 +94,41 @@ export default function StaffPage() {
       fish_id: found.fish_id,
       banglish_tag: "",
       name_bn: found.name_bn,
+      name_variants: (found.name_variants || []).join(", "),
       price_per_kg: String(found.price_per_kg),
       stock_kg: String(found.stock_kg),
       listed: found.listed,
     });
   }
 
+  function parseVariants(text) {
+    return text
+      ? text.split(",").map((s) => s.trim()).filter(Boolean)
+      : [];
+  }
+
   async function handleStockSubmit(e) {
     e.preventDefault();
     try {
+      const nameVariants = parseVariants(stockForm.name_variants);
       const payload =
         stockMode === "correct"
           ? {
-            fish_id: stockForm.fish_id,
-            name_bn: stockForm.name_bn,
-            price_per_kg: Number(stockForm.price_per_kg),
-            stock_kg: Number(stockForm.stock_kg),
-            listed: stockForm.listed,
-          }
+              fish_id: stockForm.fish_id,
+              name_bn: stockForm.name_bn,
+              name_variants: nameVariants,
+              price_per_kg: Number(stockForm.price_per_kg),
+              stock_kg: Number(stockForm.stock_kg),
+              listed: stockForm.listed,
+            }
           : {
-            banglish_tag: stockForm.banglish_tag,
-            name_bn: stockForm.name_bn,
-            price_per_kg: Number(stockForm.price_per_kg),
-            stock_kg: Number(stockForm.stock_kg),
-            listed: stockForm.listed,
-          };
+              banglish_tag: stockForm.banglish_tag,
+              name_bn: stockForm.name_bn,
+              name_variants: nameVariants,
+              price_per_kg: Number(stockForm.price_per_kg),
+              stock_kg: Number(stockForm.stock_kg),
+              listed: stockForm.listed,
+            };
       const res = await updateStock([payload]);
       setStockMsg(res.created.length ? `নতুন যোগ হয়েছে: ${res.created.join(", ")}` : `আপডেট হয়েছে: ${res.updated.join(", ")}`);
       setStockForm(EMPTY_STOCK_FORM);
@@ -173,9 +184,11 @@ export default function StaffPage() {
             <div><strong>{r.request.order_id}</strong> — {r.request.area}</div>
             <ul>
               {(r.request.items || []).map((item, i) => (
-                <li key={i}>{item.fish_id}: {item.quantity_kg} kg</li>
+                <li key={i}>{item.fish_id}: {item.quantity_kg} kg @ ৳{item.price_per_kg}/kg</li>
               ))}
             </ul>
+            <div><strong>মোট: ৳{Number(r.request.total_price || 0).toFixed(2)}</strong></div>
+            <div>বিকাশ ট্রানজেকশন: <strong>{r.request.bkash_transaction_id || "—"}</strong></div>
             {r.request.customer_note && <div>Note: {r.request.customer_note}</div>}
             <button onClick={() => handleDecision(r.conversation_id, "approve")} style={{ marginRight: 8 }}>Approve</button>
             <button onClick={() => handleDecision(r.conversation_id, "reject")}>Reject</button>
@@ -213,6 +226,11 @@ export default function StaffPage() {
             />
           )}
           <input placeholder="নাম (বাংলা)" value={stockForm.name_bn} onChange={(e) => setStockForm({ ...stockForm, name_bn: e.target.value })} required />
+          <input
+            placeholder="বানান (কমা দিয়ে আলাদা) — যেমন: elish, illish, hilsha"
+            value={stockForm.name_variants}
+            onChange={(e) => setStockForm({ ...stockForm, name_variants: e.target.value })}
+          />
           <input placeholder="দাম (প্রতি কেজি)" type="number" value={stockForm.price_per_kg} onChange={(e) => setStockForm({ ...stockForm, price_per_kg: e.target.value })} required />
           <input placeholder="মজুত (কেজি)" type="number" value={stockForm.stock_kg} onChange={(e) => setStockForm({ ...stockForm, stock_kg: e.target.value })} required />
           <label><input type="checkbox" checked={stockForm.listed} onChange={(e) => setStockForm({ ...stockForm, listed: e.target.checked })} /> Listed</label>

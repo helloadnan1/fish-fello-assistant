@@ -62,9 +62,10 @@ class PendingReview(BaseModel):
 
 
 class StockItemUpdate(BaseModel):
-    fish_id: str | None = Field(default=None, min_length=1)   # set = correct existing fish
-    banglish_tag: str | None = Field(default=None, min_length=1)  # set = new fish, used to generate fish_id
+    fish_id: str | None = Field(default=None, min_length=1)
+    banglish_tag: str | None = Field(default=None, min_length=1)
     name_bn: str = Field(min_length=1)
+    name_variants: list[str] = Field(default_factory=list)
     price_per_kg: float = Field(gt=0)
     stock_kg: float = Field(ge=0)
     listed: bool = True
@@ -103,6 +104,7 @@ class StaffStockItem(BaseModel):
     price_per_kg: float
     stock_kg: float
     listed: bool
+    name_variants: list[str] = Field(default_factory=list)
 
 
 
@@ -197,7 +199,7 @@ def staff_notifications(request: Request, _: None = Depends(require_staff)) -> N
 def staff_stock_list(_: None = Depends(require_staff)) -> list[StaffStockItem]:
     """All fish (including unlisted/out-of-season), for the staff correction dropdown."""
     with get_cursor() as cur:
-        cur.execute("SELECT fish_id, name_bn, price_per_kg, stock_kg, listed FROM stock_items ORDER BY name_bn")
+        cur.execute("SELECT fish_id, name_bn, price_per_kg, stock_kg, listed, name_variants FROM stock_items ORDER BY name_bn")
         return [StaffStockItem(**row) for row in cur.fetchall()]
 
     
@@ -302,10 +304,10 @@ def update_stock(
                 cur.execute(
                     """
                     UPDATE stock_items
-                    SET name_bn = %s, price_per_kg = %s, stock_kg = %s, listed = %s
+                    SET name_bn = %s, price_per_kg = %s, stock_kg = %s, listed = %s, name_variants = %s
                     WHERE fish_id = %s
                     """,
-                    (item.name_bn, item.price_per_kg, item.stock_kg, item.listed, fish_id),
+                    (item.name_bn, item.price_per_kg, item.stock_kg, item.listed, item.name_variants, fish_id),
                 )
                 updated.append(fish_id)
             else:
@@ -313,8 +315,8 @@ def update_stock(
                     raise HTTPException(status_code=422, detail="New fish requires banglish_tag.")
                 fish_id = _generate_unique_fish_id(item.banglish_tag)
                 cur.execute(
-                    "INSERT INTO stock_items (fish_id, name_bn, price_per_kg, stock_kg, listed) VALUES (%s, %s, %s, %s, %s)",
-                    (fish_id, item.name_bn, item.price_per_kg, item.stock_kg, item.listed),
+                    "INSERT INTO stock_items (fish_id, name_bn, price_per_kg, stock_kg, listed, name_variants) VALUES (%s, %s, %s, %s, %s, %s)",
+                    (fish_id, item.name_bn, item.price_per_kg, item.stock_kg, item.listed, item.name_variants),
                 )
                 created.append(fish_id)
     return StockUpdateResponse(updated=updated, created=created)

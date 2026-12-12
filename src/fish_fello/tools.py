@@ -33,6 +33,7 @@ class PrepareOrderInput(BaseModel):
     area: str = Field(min_length=1)
     customer_name: str = Field(min_length=1)
     customer_phone: str = Field(min_length=1)
+    bkash_transaction_id: str = Field(min_length=1)
     customer_note: str = ""
 
     @field_validator("customer_phone")
@@ -42,6 +43,8 @@ class PrepareOrderInput(BaseModel):
         if not BD_PHONE_RE.match(cleaned):
             raise ValueError("Phone must be an 11-digit Bangladeshi number starting with 01 (e.g. 017XXXXXXXX).")
         return cleaned
+
+
 
 
 
@@ -80,13 +83,13 @@ def check_inventory(fish_id: str | None = None, query_text: str = "") -> dict[st
     with get_cursor() as cur:
         if args.fish_id:
             cur.execute(
-                "SELECT fish_id AS id, name_en, name_bn, price_per_kg, stock_kg "
+                "SELECT fish_id AS id, name_en, name_bn, price_per_kg, stock_kg, name_variants "
                 "FROM stock_items WHERE listed = true AND fish_id = %s",
                 (args.fish_id,),
             )
         else:
             cur.execute(
-                "SELECT fish_id AS id, name_en, name_bn, price_per_kg, stock_kg "
+                "SELECT fish_id AS id, name_en, name_bn, price_per_kg, stock_kg, name_variants "
                 "FROM stock_items WHERE listed = true"
             )
         items = [dict(row) for row in cur.fetchall()]
@@ -99,11 +102,13 @@ def check_inventory(fish_id: str | None = None, query_text: str = "") -> dict[st
             item for item in items
             if item["name_bn"] in args.query_text
             or item["id"].casefold() in needle
+            or any(variant.casefold() in needle for variant in (item.get("name_variants") or []))
         ]
         if matched:
             items = matched
 
     return {"items": items}
+
 
 
 def lookup_order_status(order_id: str) -> dict[str, Any]:
@@ -127,6 +132,7 @@ def prepare_order_request(
     area: str,
     customer_name: str,
     customer_phone: str,
+    bkash_transaction_id: str,
     customer_note: str = "",
 ) -> dict[str, Any]:
     args = _validate(
@@ -136,6 +142,7 @@ def prepare_order_request(
             "area": area,
             "customer_name": customer_name,
             "customer_phone": customer_phone,
+            "bkash_transaction_id": bkash_transaction_id,
             "customer_note": customer_note,
         },
     )
@@ -175,11 +182,11 @@ def prepare_order_request(
 
         cur.execute(
             """
-            INSERT INTO orders (customer_id, items, area, note, status, total_price)
-            VALUES (%s, %s, %s, %s, 'pending_review', %s)
+            INSERT INTO orders (customer_id, items, area, note, status, total_price, bkash_transaction_id)
+            VALUES (%s, %s, %s, %s, 'pending_review', %s, %s)
             RETURNING id
             """,
-            (customer_id, json.dumps(priced_items), args.area, args.customer_note, total_price),
+            (customer_id, json.dumps(priced_items), args.area, args.customer_note, total_price, args.bkash_transaction_id),
         )
         order_id = cur.fetchone()["id"]
 
@@ -190,5 +197,6 @@ def prepare_order_request(
         "area": args.area,
         "items": priced_items,
         "total_price": total_price,
+        "bkash_transaction_id": args.bkash_transaction_id,
         "customer_note": args.customer_note,
     }
