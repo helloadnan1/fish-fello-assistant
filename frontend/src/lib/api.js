@@ -61,6 +61,12 @@ export function updateStock(items) {
 }
 
 
+export function fetchStaffStockList() {
+  return request("/staff/stock/list", { staff: true });
+}
+
+
+
 export async function uploadFishImages(fishId, fileList) {
   const formData = new FormData();
   for (const file of fileList) {
@@ -79,3 +85,5 @@ export async function uploadFishImages(fishId, fileList) {
   }
   return res.json();
 }
+
+

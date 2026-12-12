@@ -16,6 +16,7 @@ from fish_fello.schemas import ToolRequest
 from fish_fello.db import get_cursor
 from fish_fello.config import STAFF_API_KEY, has_staff_api_key
 from fish_fello.tools import check_inventory
+from fish_fello.tools import _generate_unique_fish_id  # add to imports
 from fish_fello.storage import replace_fish_images, get_images_for_all_fish
 
 
@@ -61,11 +62,9 @@ class PendingReview(BaseModel):
 
 
 class StockItemUpdate(BaseModel):
-    """One fish to correct (if fish_id exists) or add (if it's new)."""
-
-    fish_id: str = Field(min_length=1)
+    fish_id: str | None = Field(default=None, min_length=1)   # set = correct existing fish
+    banglish_tag: str | None = Field(default=None, min_length=1)  # set = new fish, used to generate fish_id
     name_bn: str = Field(min_length=1)
-    name_en: str | None = None
     price_per_kg: float = Field(gt=0)
     stock_kg: float = Field(ge=0)
     listed: bool = True
@@ -96,6 +95,14 @@ class InventoryItem(BaseModel):
 class ImageUploadResponse(BaseModel):
     fish_id: str
     image_urls: list[str]
+
+
+class StaffStockItem(BaseModel):
+    fish_id: str
+    name_bn: str
+    price_per_kg: float
+    stock_kg: float
+    listed: bool
 
 
 
@@ -186,6 +193,14 @@ def staff_notifications(request: Request, _: None = Depends(require_staff)) -> N
     return NotificationCount(pending_reviews=count)
 
 
+@app.get("/staff/stock/list", response_model=list[StaffStockItem])
+def staff_stock_list(_: None = Depends(require_staff)) -> list[StaffStockItem]:
+    """All fish (including unlisted/out-of-season), for the staff correction dropdown."""
+    with get_cursor() as cur:
+        cur.execute("SELECT fish_id, name_bn, price_per_kg, stock_kg, listed FROM stock_items ORDER BY name_bn")
+        return [StaffStockItem(**row) for row in cur.fetchall()]
+
+    
 
 
 @app.post("/chat", response_model=ChatResponse)
@@ -274,27 +289,34 @@ def update_stock(
     payload: StockUpdateRequest,
     _: None = Depends(require_staff),
 ) -> StockUpdateResponse:
-    """Correct existing fish (name/price/stock/listed) or add brand-new ones."""
+    """Correct existing fish (select by fish_id) or add brand-new ones (auto-generated id)."""
     updated: list[str] = []
     created: list[str] = []
     with get_cursor(commit=True) as cur:
         for item in payload.items:
-            cur.execute("SELECT 1 FROM stock_items WHERE fish_id = %s", (item.fish_id,))
-            exists = cur.fetchone() is not None
-            cur.execute(
-                """
-                INSERT INTO stock_items (fish_id, name_bn, name_en, price_per_kg, stock_kg, listed)
-                VALUES (%s, %s, %s, %s, %s, %s)
-                ON CONFLICT (fish_id) DO UPDATE SET
-                    name_bn = EXCLUDED.name_bn,
-                    name_en = EXCLUDED.name_en,
-                    price_per_kg = EXCLUDED.price_per_kg,
-                    stock_kg = EXCLUDED.stock_kg,
-                    listed = EXCLUDED.listed
-                """,
-                (item.fish_id, item.name_bn, item.name_en, item.price_per_kg, item.stock_kg, item.listed),
-            )
-            (created if not exists else updated).append(item.fish_id)
+            if item.fish_id:
+                fish_id = item.fish_id
+                cur.execute("SELECT 1 FROM stock_items WHERE fish_id = %s", (fish_id,))
+                if cur.fetchone() is None:
+                    raise HTTPException(status_code=404, detail=f"Unknown fish_id: {fish_id}")
+                cur.execute(
+                    """
+                    UPDATE stock_items
+                    SET name_bn = %s, price_per_kg = %s, stock_kg = %s, listed = %s
+                    WHERE fish_id = %s
+                    """,
+                    (item.name_bn, item.price_per_kg, item.stock_kg, item.listed, fish_id),
+                )
+                updated.append(fish_id)
+            else:
+                if not item.banglish_tag:
+                    raise HTTPException(status_code=422, detail="New fish requires banglish_tag.")
+                fish_id = _generate_unique_fish_id(item.banglish_tag)
+                cur.execute(
+                    "INSERT INTO stock_items (fish_id, name_bn, price_per_kg, stock_kg, listed) VALUES (%s, %s, %s, %s, %s)",
+                    (fish_id, item.name_bn, item.price_per_kg, item.stock_kg, item.listed),
+                )
+                created.append(fish_id)
     return StockUpdateResponse(updated=updated, created=created)
 
 

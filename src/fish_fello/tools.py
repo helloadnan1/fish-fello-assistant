@@ -45,6 +45,23 @@ class PrepareOrderInput(BaseModel):
 
 
 
+def _slugify(text: str) -> str:
+    slug = re.sub(r"[^a-z0-9]+", "-", text.strip().casefold()).strip("-")
+    return slug or "fish"
+
+
+def _generate_unique_fish_id(banglish_tag: str) -> str:
+    base = _slugify(banglish_tag)
+    with get_cursor() as cur:
+        cur.execute("SELECT fish_id FROM stock_items WHERE fish_id = %s OR fish_id LIKE %s", (base, f"{base}-%"))
+        taken = {row["fish_id"] for row in cur.fetchall()}
+    if base not in taken:
+        return base
+    n = 2
+    while f"{base}-{n}" in taken:
+        n += 1
+    return f"{base}-{n}"
+
 
 
 def _validate(model: type[BaseModel], values: dict[str, Any]) -> BaseModel:

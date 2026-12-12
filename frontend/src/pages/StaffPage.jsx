@@ -1,5 +1,23 @@
 import { useEffect, useState } from "react";
-import { getStaffKey, setStaffKey, fetchPendingReviews, fetchNotificationCount, decideReview, updateStock, uploadFishImages } from "../lib/api.js";
+import {
+  getStaffKey,
+  setStaffKey,
+  fetchPendingReviews,
+  fetchNotificationCount,
+  decideReview,
+  updateStock,
+  uploadFishImages,
+  fetchStaffStockList,
+} from "../lib/api.js";
+
+const EMPTY_STOCK_FORM = {
+  fish_id: "",
+  banglish_tag: "",
+  name_bn: "",
+  price_per_kg: "",
+  stock_kg: "",
+  listed: true,
+};
 
 export default function StaffPage() {
   const [key, setKey] = useState(getStaffKey());
@@ -7,8 +25,12 @@ export default function StaffPage() {
   const [reviews, setReviews] = useState([]);
   const [count, setCount] = useState(0);
   const [error, setError] = useState("");
-  const [stockForm, setStockForm] = useState({ fish_id: "", name_bn: "", name_en: "", price_per_kg: "", stock_kg: "", listed: true });
+
+  const [stockMode, setStockMode] = useState("add"); // "add" | "correct"
+  const [stockList, setStockList] = useState([]);
+  const [stockForm, setStockForm] = useState(EMPTY_STOCK_FORM);
   const [stockMsg, setStockMsg] = useState("");
+
   const [imageFishId, setImageFishId] = useState("");
   const [imageFiles, setImageFiles] = useState([]);
   const [imageMsg, setImageMsg] = useState("");
@@ -28,9 +50,18 @@ export default function StaffPage() {
     }
   }
 
+  async function loadStockList() {
+    try {
+      setStockList(await fetchStaffStockList());
+    } catch {
+      // leave stale list on transient errors
+    }
+  }
+
   useEffect(() => {
     if (!key) return;
     loadReviews();
+    loadStockList();
     const poll = setInterval(async () => {
       try {
         setCount((await fetchNotificationCount()).pending_reviews);
@@ -50,20 +81,47 @@ export default function StaffPage() {
     }
   }
 
+  function switchStockMode(mode) {
+    setStockMode(mode);
+    setStockForm(EMPTY_STOCK_FORM);
+  }
+
+  function handlePickExistingFish(fishId) {
+    const found = stockList.find((f) => f.fish_id === fishId);
+    if (!found) return;
+    setStockForm({
+      fish_id: found.fish_id,
+      banglish_tag: "",
+      name_bn: found.name_bn,
+      price_per_kg: String(found.price_per_kg),
+      stock_kg: String(found.stock_kg),
+      listed: found.listed,
+    });
+  }
+
   async function handleStockSubmit(e) {
     e.preventDefault();
     try {
-      const res = await updateStock([
-        {
-          fish_id: stockForm.fish_id,
-          name_bn: stockForm.name_bn,
-          name_en: stockForm.name_en || null,
-          price_per_kg: Number(stockForm.price_per_kg),
-          stock_kg: Number(stockForm.stock_kg),
-          listed: stockForm.listed,
-        },
-      ]);
+      const payload =
+        stockMode === "correct"
+          ? {
+            fish_id: stockForm.fish_id,
+            name_bn: stockForm.name_bn,
+            price_per_kg: Number(stockForm.price_per_kg),
+            stock_kg: Number(stockForm.stock_kg),
+            listed: stockForm.listed,
+          }
+          : {
+            banglish_tag: stockForm.banglish_tag,
+            name_bn: stockForm.name_bn,
+            price_per_kg: Number(stockForm.price_per_kg),
+            stock_kg: Number(stockForm.stock_kg),
+            listed: stockForm.listed,
+          };
+      const res = await updateStock([payload]);
       setStockMsg(res.created.length ? `নতুন যোগ হয়েছে: ${res.created.join(", ")}` : `আপডেট হয়েছে: ${res.updated.join(", ")}`);
+      setStockForm(EMPTY_STOCK_FORM);
+      await loadStockList();
     } catch (err) {
       setStockMsg("ব্যর্থ: " + err.message);
     }
@@ -126,13 +184,37 @@ export default function StaffPage() {
       </section>
 
       <section>
-        <h3>Update stock / add fish</h3>
+        <h3>Stock</h3>
+        <div style={{ display: "flex", gap: 8, marginBottom: 10 }}>
+          <button type="button" onClick={() => switchStockMode("add")} style={{ fontWeight: stockMode === "add" ? 700 : 400 }}>
+            নতুন মাছ যোগ করুন
+          </button>
+          <button type="button" onClick={() => switchStockMode("correct")} style={{ fontWeight: stockMode === "correct" ? 700 : 400 }}>
+            বিদ্যমান মাছ সংশোধন করুন
+          </button>
+        </div>
+
         <form onSubmit={handleStockSubmit} style={{ display: "flex", flexDirection: "column", gap: 8, maxWidth: 360 }}>
-          <input placeholder="fish_id" value={stockForm.fish_id} onChange={(e) => setStockForm({ ...stockForm, fish_id: e.target.value })} required />
-          <input placeholder="name_bn" value={stockForm.name_bn} onChange={(e) => setStockForm({ ...stockForm, name_bn: e.target.value })} required />
-          <input placeholder="name_en (optional)" value={stockForm.name_en} onChange={(e) => setStockForm({ ...stockForm, name_en: e.target.value })} />
-          <input placeholder="price_per_kg" type="number" value={stockForm.price_per_kg} onChange={(e) => setStockForm({ ...stockForm, price_per_kg: e.target.value })} required />
-          <input placeholder="stock_kg" type="number" value={stockForm.stock_kg} onChange={(e) => setStockForm({ ...stockForm, stock_kg: e.target.value })} required />
+          {stockMode === "correct" ? (
+            <select value={stockForm.fish_id} onChange={(e) => handlePickExistingFish(e.target.value)} required>
+              <option value="" disabled>মাছ বাছাই করুন</option>
+              {stockList.map((f) => (
+                <option key={f.fish_id} value={f.fish_id}>
+                  {f.name_bn} {f.listed ? "" : "(unlisted)"}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <input
+              placeholder="সংক্ষিপ্ত বাংলিশ নাম (e.g. ilish)"
+              value={stockForm.banglish_tag}
+              onChange={(e) => setStockForm({ ...stockForm, banglish_tag: e.target.value })}
+              required
+            />
+          )}
+          <input placeholder="নাম (বাংলা)" value={stockForm.name_bn} onChange={(e) => setStockForm({ ...stockForm, name_bn: e.target.value })} required />
+          <input placeholder="দাম (প্রতি কেজি)" type="number" value={stockForm.price_per_kg} onChange={(e) => setStockForm({ ...stockForm, price_per_kg: e.target.value })} required />
+          <input placeholder="মজুত (কেজি)" type="number" value={stockForm.stock_kg} onChange={(e) => setStockForm({ ...stockForm, stock_kg: e.target.value })} required />
           <label><input type="checkbox" checked={stockForm.listed} onChange={(e) => setStockForm({ ...stockForm, listed: e.target.checked })} /> Listed</label>
           <button type="submit">Save</button>
         </form>
@@ -142,12 +224,14 @@ export default function StaffPage() {
       <section>
         <h3>Fish photos (replaces old set, max 5)</h3>
         <form onSubmit={handleImageUpload} style={{ display: "flex", flexDirection: "column", gap: 8, maxWidth: 360 }}>
-          <input
-            placeholder="fish_id (e.g. ilish)"
-            value={imageFishId}
-            onChange={(e) => setImageFishId(e.target.value)}
-            required
-          />
+          <select value={imageFishId} onChange={(e) => setImageFishId(e.target.value)} required>
+            <option value="" disabled>মাছ বাছাই করুন</option>
+            {stockList.map((f) => (
+              <option key={f.fish_id} value={f.fish_id}>
+                {f.name_bn}
+              </option>
+            ))}
+          </select>
           <input
             type="file"
             accept="image/jpeg,image/png,image/webp"
