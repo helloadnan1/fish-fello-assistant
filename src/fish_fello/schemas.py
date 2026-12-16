@@ -21,6 +21,7 @@ class Intent(str, Enum):
     order_status = "order_status"
     prepare_order = "prepare_order"
     chitchat = "chitchat"
+    greeting = "greeting"
     unknown = "unknown"
 
 

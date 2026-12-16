@@ -32,6 +32,7 @@ class FishFelloState(TypedDict, total=False):
     user_text: str
     conversation_history: str
     intent: str
+    greeting_only: bool
     standalone_question: str
     tool_requests: list[dict[str, Any]]
     requested_tool_calls: list[dict[str, Any]]
@@ -53,33 +54,59 @@ def _follow_up(question: str) -> bool:
 
 def _classify(question: str) -> str:
     text = question.casefold()
-    if any(word in text for word in ("order", "অর্ডার", " অর্ডার", "ordar")) and any(
+    if any(word in text for word in ("order", "অর্ডার", "ordar")) and any(
         word in text for word in ("status", "track", "where", "অবস্থা", "কোথায়", "kothay")
     ):
         return "order_status"
     if any(word in text for word in (
-        "delivery", "fresh", "freshness", "loyalty", "policy", "ডেলিভারি", "সতেজ", "লয়্যালটি",
-        "koy dine", "koydin", "kobe pabo", "porer din", "jelly", "জেলি", "চিংড়ি", "চিংড়ি",
-        "elish er dim", "ilish er dim", "ইলিশের ডিম", "টাটকা", "taja", "taza",
+        "delivery", "fresh", "freshness", "loyalty", "policy", "ডেলিভারি", "সতেজ", "সতেজতা",
+        "লয়্যালটি", "চার্জ", "charge", "fee", "cost", "khoroch", "mirsarai", "baraiyarhat",
+        "barayiarhat", "feni", "chittagong", "chattogram", "মিরসরাই", "বারইয়ারহাট", "ফেনী",
+        "চট্টগ্রাম", "koy dine", "koydin", "kobe pabo", "porer din", "jelly", "জেলি", "চিংড়ি",
+        "elish er dim", "ilish er dim", "ইলিশের ডিম", "টাটকা", "তাজা", "taja", "taza",
+        "formalin", "ফরমালিন", "borof", "বরফ", "minimum", "ন্যূনতম",
     )):
         return "policy"
+    has_order_intent = any(word in text for word in (
+        "order", "অর্ডার", "ordar", "nibo", "niben", "pathan", "kinbo", "kinte chai",
+        "নিতে চাই", "কিনতে চাই", "buy",
+    ))
+    has_price_query = any(word in text for word in ("dam", "daam", "price", "দাম", "koto", "কত"))
+    if has_order_intent and not has_price_query:
+        return "prepare_order"
     if any(word in text for word in (
         "stock", "available", "availability", "price", "fish", "মাছ", "দাম", "আছে",
-        "ilish", "elish", "mach", "machh", "ase", "ache", "ki mach", "ki ki mach",
-        "dam", "daam", "bazarer rate", "price ta",
+        "ilish", "elish", "mach", "machh", "maach", "ase", "ache", "achhe", "ki mach",
+        "ki ki mach", "dam", "daam", "bazarer rate", "price ta", "pic", "photo", "image",
+        "chobi", "ছবি",
     )):
         return "inventory"
-    if any(word in text for word in ("order", "অর্ডার", "ordar", "nibo", "niben", "pathan")):
+    if has_order_intent:
         return "prepare_order"
     return "chitchat"
 
 
 def _is_greeting_only(question: str) -> bool:
-    """Match a short greeting without swallowing a greeting plus a question."""
+    """Match a short greeting in Bangla, English, or Banglish."""
     normalized = re.sub(r"[^\w\u0980-\u09FF]+", " ", question.casefold()).strip()
     words = normalized.split()
-    greeting_words = {"hi", "hello", "hey", "হাই", "হ্যালো", "আসসালামু", "সালাম", "salam", "assalamu", "ji"}
-    return bool(words) and len(words) <= 3 and all(word in greeting_words for word in words)
+    if not words or len(words) > 5:
+        return False
+    greeting_words = {
+        "hi", "hello", "hey", "helo", "hii", "hlw", "good", "morning", "afternoon", "evening",
+        "হাই", "হ্যালো", "আসসালামু", "আসসালামুয়ালাইকুম", "আলাইকুম", "সালাম", "নমস্কার",
+        "কেমন", "আছেন", "salam", "assalamu", "alaikum", "assalamualaikum", "kemon", "achen",
+        "kmn", "ji", "জি",
+    }
+    address_words = {"vai", "bhai", "ভাই", "apu", "আপু", "bro", "dost", "bai", "there", "sir", "madam"}
+    has_greeting = any(word in greeting_words for word in words)
+    all_recognized = all(word in greeting_words | address_words for word in words)
+    return has_greeting and all_recognized
+
+
+def _is_salam_greeting(question: str) -> bool:
+    text = question.casefold()
+    return any(word in text for word in ("salam", "assalamu", "alaikum", "সালাম", "আসসালামু"))
 
 
 def build_fish_fello_graph(*, checkpointer: Any, primary_model: Any, fallback_model: Any):
@@ -189,8 +216,13 @@ def build_fish_fello_graph(*, checkpointer: Any, primary_model: Any, fallback_mo
 
     def draft(state: FishFelloState) -> dict[str, Any]:
         if state.get("greeting_only"):
+            greeting_answer = (
+                "ওয়ালাইকুম আসসালাম! কীভাবে সাহায্য করতে পারি? মাছ, দাম বা অর্ডার সম্পর্কে জিজ্ঞাসা করুন।"
+                if _is_salam_greeting(state["user_text"])
+                else "হ্যালো! কীভাবে সাহায্য করতে পারি? মাছ, দাম বা অর্ডার সম্পর্কে জিজ্ঞাসা করুন।"
+            )
             response = {
-                "answer": "হ্যালো! কীভাবে সাহায্য করতে পারি? মাছ, দাম বা অর্ডার সম্পর্কে জিজ্ঞাসা করুন।",
+                "answer": greeting_answer,
                 "citations": [],
                 "abstained": False,
             }
@@ -220,32 +252,46 @@ def build_fish_fello_graph(*, checkpointer: Any, primary_model: Any, fallback_mo
             )
             if inventory_tool:
                 items = inventory_tool["result"].get("items", [])
+                images: list[dict[str, str]] = []
                 if items:
                     item_lines = [
-                        f"- {item.get('name_bn') or item.get('id', 'মাছ')}: "
-                        f"প্রতি কেজি ৳{item.get('price_per_kg')}; মজুত {item.get('stock_kg')} কেজি"
+                        f"**{item.get('name_bn') or item.get('id', 'মাছ')}: "
+                        f"প্রতি কেজি ৳{item.get('price_per_kg')}**"
                         for item in items
                     ]
-                    answer = "\n".join(item_lines) + "\nঅর্ডার করতে নিচের 'অর্ডার অনুরোধ পাঠান' বাটনে চাপুন।"
+                    images = [
+                        {
+                            "fish_id": str(item.get("id", "")),
+                            "name_bn": str(item.get("name_bn") or item.get("id", "মাছ")),
+                            "url": str(url),
+                        }
+                        for item in items
+                        for url in (item.get("image_urls") or [])
+                    ]
+                    answer = (
+                        "\n".join(item_lines)
+                        + "\nঅর্ডার করতে নিচের 'স্টাফের কাছে অর্ডার অনুরোধ পাঠান' বাটনে চাপুন।"
+                    )
                 else:
-                    answer = "কোনো মাছ পাওয়া যায়নি। স্টাফের সঙ্গে যোগাযোগ করুন।"
+                    answer = "দুঃখিত, এই মাছটি বর্তমানে স্টকে নেই বা পাওয়া যাচ্ছে না। অন্য কোনো মাছের দাম জানতে চাইলে নাম বলুন।"
             elif status_tool:
                 order = status_tool["result"].get("order", {})
                 answer = (
-                    f"ডেমো অর্ডার {order.get('order_id', '')}-এর অবস্থা: "
-                    f"{order.get('status', 'অজানা')}। এটি Fish Fello-র প্রকৃত অর্ডার রেকর্ড নয়।"
+                    f"অর্ডার {order.get('order_id', '')}-এর অবস্থা: "
+                    f"{order.get('status', 'অজানা')}।"
                 )
             else:
-                answer = "ডেমো তথ্য পাওয়া গেছে। এটি বর্তমান মজুত নিশ্চিত করে না।"
+                answer = "তথ্য পাওয়া গেছে।"
             response = {
                 "answer": answer,
                 "citations": [],
                 "abstained": False,
                 "tool_results": state["tool_results"],
+                "images": images if inventory_tool else [],
             }
         else:
             if state["intent"] == "prepare_order":
-                answer = "অর্ডার দিতে চ্যাটের নিচে 'অর্ডার অনুরোধ পাঠান' বাটনে চাপুন। সেখানে মাছ, পরিমাণ ও এলাকা দিয়ে অনুরোধ পাঠাতে পারবেন।"
+                answer = "অর্ডার দিতে চ্যাটের নিচে 'স্টাফের কাছে অর্ডার অনুরোধ পাঠান' বাটনে চাপুন। সেখানে মাছ, পরিমাণ ও এলাকা দিয়ে অনুরোধ পাঠাতে পারবেন।"
             elif state["intent"] == "order_status":
                 answer = "আপনার অর্ডার নম্বর (যেমন FF-12) জানালে আমি অবস্থা জানাতে পারব।"
             elif state["intent"] == "policy":
@@ -253,6 +299,13 @@ def build_fish_fello_graph(*, checkpointer: Any, primary_model: Any, fallback_mo
             else:
                 answer = "আমি মাছের তালিকা, দাম ও অর্ডার সম্পর্কে সাহায্য করতে পারি। মাছের নাম বলুন অথবা অর্ডার করতে বাটনে চাপুন।"
             response = {"answer": answer, "citations": [], "abstained": False}
+
+        return {
+            "response": response,
+            "last_user_text": state["user_text"],
+            "last_answer": str(response.get("answer", "")),
+            "last_intent": state["intent"],
+        }
 
     def validate_response(state: FishFelloState) -> dict[str, Any]:
         response = state["response"]
@@ -312,4 +365,3 @@ def open_persistent_fish_fello_graph(
             primary_model=primary_model,
             fallback_model=fallback_model,
         )
-

@@ -28,12 +28,51 @@ class RetrievedPassage:
     approved: bool
 
 
-def _tokens(text: str) -> set[str]:
-    return {
+_QUERY_SYNONYMS: dict[str, set[str]] = {
+    "fresh": {"তাজা", "সতেজ", "সতেজতা", "সাগর", "বোট"},
+    "freshness": {"তাজা", "সতেজ", "সতেজতা", "সাগর", "বোট"},
+    "taja": {"তাজা", "সতেজ", "সতেজতা"},
+    "taza": {"তাজা", "সতেজ", "সতেজতা"},
+    "sotej": {"সতেজ", "সতেজতা", "তাজা"},
+    "ice": {"বরফ"},
+    "borof": {"বরফ"},
+    "formalin": {"ফরমালিন"},
+    "delivery": {"ডেলিভারি", "পাঠানো"},
+    "deliver": {"ডেলিভারি"},
+    "charge": {"চার্জ", "ডেলিভারি", "টাকা"},
+    "fee": {"চার্জ", "ডেলিভারি", "টাকা"},
+    "cost": {"চার্জ", "ডেলিভারি", "টাকা"},
+    "khoroch": {"চার্জ", "ডেলিভারি", "টাকা"},
+    "tk": {"টাকা"},
+    "taka": {"টাকা"},
+    "chittagong": {"চট্টগ্রাম"},
+    "chattogram": {"চট্টগ্রাম"},
+    "ctg": {"চট্টগ্রাম"},
+    "mirsarai": {"মিরসরাই"},
+    "baraiyarhat": {"বারইয়ারহাট"},
+    "barayiarhat": {"বারইয়ারহাট"},
+    "feni": {"ফেনী"},
+    "bkash": {"বিকাশ", "বিকাশের"},
+    "cod": {"ক্যাশ", "ডেলিভারি"},
+    "cash": {"ক্যাশ"},
+    "order": {"অর্ডার", "অর্ডারের"},
+    "minimum": {"ন্যূনতম"},
+    "min": {"ন্যূনতম"},
+}
+
+
+def _tokens(text: str, *, expand: bool = False) -> set[str]:
+    base = {
         match.group(0).casefold()
         for match in _WORD.finditer(text)
         if match.group(0).casefold() not in _STOP_WORDS
     }
+    if not expand:
+        return base
+    expanded = set(base)
+    for token in base:
+        expanded.update(_QUERY_SYNONYMS.get(token, ()))
+    return expanded
 
 
 def _passages_from_file(path: Path) -> tuple[list[str], bool]:
@@ -67,7 +106,7 @@ def retrieve_passages(
     if limit < 1:
         raise ValueError("limit must be at least 1.")
 
-    question_terms = _tokens(question)
+    question_terms = _tokens(question, expand=True)
     if not question_terms:
         return []
 
@@ -86,7 +125,7 @@ def retrieve_passages(
                         approved=is_approved,
                     )
                 )
-    candidates.sort(key=lambda item: (-item.score, item.source_name))
+    candidates.sort(key=lambda item: (not item.approved, -item.score, item.source_name))
     return candidates[:limit]
 
 
@@ -95,7 +134,7 @@ def answer_from_retrieval(question: str, *, limit: int = 3) -> dict[str, object]
     passages = retrieve_passages(question, limit=limit)
     if not passages:
         return {
-            "answer": "I couldn't find an approved source for that. Please ask Fish Fello staff to confirm.",
+            "answer": "এই বিষয়ে অনুমোদিত তথ্য পাওয়া যায়নি। অনুগ্রহ করে Fish Fello স্টাফের সঙ্গে যোগাযোগ করুন।",
             "citations": [],
             "abstained": True,
         }
@@ -117,7 +156,7 @@ def answer_from_retrieval(question: str, *, limit: int = 3) -> dict[str, object]
         }
 
     return {
-        "answer": "Here is the information found in the approved source. Please note any stated limits.",
+        "answer": "\n\n".join(passage.text for passage in approved),
         "citations": [
             {"source_name": passage.source_name, "quote": passage.text}
             for passage in approved

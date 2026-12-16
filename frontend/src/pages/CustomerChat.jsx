@@ -7,6 +7,9 @@ function newConversationId() {
 
 const BD_PHONE_RE = /^01[3-9]\d{8}$/;
 
+const INPUT_CLS =
+  "w-full border border-line rounded-[10px] px-3 py-2.5 text-[14px] bg-[#F6FAFB] text-ink font-sans focus:outline-none focus:border-accent";
+
 export default function CustomerChat() {
   const [conversationId] = useState(newConversationId);
   const [view, setView] = useState("chat"); // chat | order | submitted
@@ -23,11 +26,12 @@ export default function CustomerChat() {
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [bkashTxnId, setBkashTxnId] = useState("");
+  const [lightboxImage, setLightboxImage] = useState(null);
   const scrollRef = useRef(null);
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight });
-  }, [messages, view]);
+  }, [messages, view, sending]);
 
   useEffect(() => {
     fetchInventory().then(setFishList).catch(() => setFishList([]));
@@ -59,9 +63,11 @@ export default function CustomerChat() {
     setSending(true);
     try {
       const res = await sendChatMessage(conversationId, text);
-      setMessages((m) => [...m, { from: "bot", text: res.answer }]);
-    } catch {
-      setMessages((m) => [...m, { from: "bot", text: "দুঃখিত, এখন উত্তর দেওয়া যাচ্ছে না। আবার চেষ্টা করুন।" }]);
+      setMessages((m) => [...m, { from: "bot", text: res.answer, images: res.images || [] }]);
+    } catch (err) {
+      const fallback = "দুঃখিত, এখন উত্তর দেওয়া যাচ্ছে না। আবার চেষ্টা করুন।";
+      const msg = err?.message && !err.message.startsWith("Request failed") ? err.message : fallback;
+      setMessages((m) => [...m, { from: "bot", text: msg }]);
     } finally {
       setSending(false);
     }
@@ -121,54 +127,82 @@ export default function CustomerChat() {
   }
 
   return (
-    <div style={styles.phone}>
-      <div style={styles.header}>
-        <div style={styles.headerRow}>
-          <div style={styles.logo} />
-          <div style={styles.brand}>Fish Fello</div>
+    <div className="max-w-[480px] mx-auto h-screen overflow-y-auto bg-page flex flex-col">
+      <header className="sticky top-0 z-10 bg-header px-5 pt-[18px] pb-4 flex flex-col gap-0.5">
+        <div className="flex items-center gap-2.5">
+          <div className="w-[30px] h-[30px] rounded-full bg-accent shrink-0" />
+          <div className="font-brand font-semibold text-[21px] text-[#F6F1E7]">Fish Fello</div>
         </div>
-        <div style={styles.subtitle}>চট্টগ্রাম থেকে তাজা মাছ · Chattogram</div>
-      </div>
+        <div className="text-[13px] text-[#BBD6DE] ml-10">চট্টগ্রাম থেকে তাজা মাছ · Chattogram</div>
+      </header>
 
       {view === "chat" && (
         <>
-          <div style={styles.messages} ref={scrollRef}>
+          <div className="flex-1 px-4 pt-4 pb-2.5 flex flex-col gap-2.5" ref={scrollRef}>
             {messages.map((m, i) => (
-              <div key={i} style={{ display: "flex", justifyContent: m.from === "me" ? "flex-end" : "flex-start" }}>
+              <div key={i} className={`flex ${m.from === "me" ? "justify-end" : "justify-start"}`}>
                 <div
-                  style={{
-                    maxWidth: "78%",
-                    background: m.from === "me" ? "var(--me-bg)" : "var(--bubble-bg)",
-                    color: m.from === "me" ? "var(--me-text)" : "var(--text)",
-                    border: m.from === "me" ? "none" : "1px solid var(--border)",
-                    padding: "10px 13px",
-                    borderRadius: 14,
-                    fontSize: 14.5,
-                    lineHeight: 1.45,
-                  }}
+                  className={`max-w-[78%] px-[13px] py-2.5 rounded-[14px] text-[14.5px] leading-[1.45] whitespace-pre-line ${
+                    m.from === "me"
+                      ? "bg-me text-me-text"
+                      : "bg-white text-ink border border-line"
+                  }`}
                 >
-                  {m.text}
+                  <div>{renderFormattedText(m.text)}</div>
+                  {m.images && m.images.length > 0 && (
+                    <div className="flex flex-col gap-2 mt-2.5">
+                      {m.images.map((img, idx) => (
+                        <img
+                          key={idx}
+                          src={img.url}
+                          alt={img.name_bn || "মাছের ছবি"}
+                          onClick={() => setLightboxImage(img)}
+                          className="w-full max-h-[260px] object-cover rounded-[10px] border border-line block cursor-pointer"
+                        />
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
             ))}
+            {sending && (
+              <div className="flex justify-start">
+                <div
+                  aria-label="উত্তর তৈরি হচ্ছে"
+                  className="bg-white border border-line px-[15px] py-3 rounded-[14px] inline-flex items-center gap-[5px]"
+                >
+                  <span className="typing-dot" />
+                  <span className="typing-dot" />
+                  <span className="typing-dot" />
+                </div>
+              </div>
+            )}
           </div>
 
-          <div style={{ padding: "0 16px 10px" }}>
-            <button style={styles.ctaButton} onClick={() => setView("order")}>
+          <div className="px-4 pb-2.5">
+            <button
+              className="w-full bg-accent text-[#F3F8F9] border-none rounded-xl p-[11px] font-semibold text-[14.5px] hover:opacity-95 transition"
+              onClick={() => setView("order")}
+            >
               স্টাফের কাছে অর্ডার অনুরোধ পাঠান
             </button>
           </div>
 
-          <div style={styles.inputBar}>
+          <div className="bg-white border-t border-line px-3.5 py-2.5 flex items-center gap-2.5 sticky bottom-0">
             <input
-              style={styles.input}
+              className="flex-1 border border-line rounded-full px-3.5 py-2.5 text-[14px] bg-[#F3F8F9] text-ink focus:outline-none focus:border-accent"
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && handleSend()}
               placeholder="মাছ, দাম বা ডেলিভারি নিয়ে জিজ্ঞাসা করুন…"
               aria-label="বার্তা লিখুন"
             />
-            <button style={styles.sendButton} onClick={handleSend} aria-label="পাঠান" disabled={sending}>
+            <button
+              className="w-[38px] h-[38px] rounded-full border-none bg-header text-[#F6F1E7] flex items-center justify-center shrink-0 disabled:opacity-50"
+              onClick={handleSend}
+              aria-label="পাঠান"
+              disabled={sending}
+            >
               ➤
             </button>
           </div>
@@ -176,18 +210,24 @@ export default function CustomerChat() {
       )}
 
       {view === "order" && (
-        <div style={styles.formView}>
-          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <button onClick={() => setView("chat")} aria-label="পেছনে যান" style={styles.backButton}>←</button>
-            <div style={{ fontWeight: 600, fontSize: 16, color: "var(--text)" }}>অর্ডার অনুরোধ তৈরি করুন</div>
+        <div className="flex-1 px-[18px] pt-[18px] pb-3.5 flex flex-col gap-4">
+          <div className="flex items-center gap-2.5">
+            <button
+              onClick={() => setView("chat")}
+              aria-label="পেছনে যান"
+              className="border-none bg-transparent p-1 text-ink text-lg"
+            >
+              ←
+            </button>
+            <div className="font-semibold text-[16px] text-ink">অর্ডার অনুরোধ তৈরি করুন</div>
           </div>
 
           <Field label="আপনার নাম">
-            <input style={styles.textInput} value={customerName} onChange={(e) => setCustomerName(e.target.value)} />
+            <input className={INPUT_CLS} value={customerName} onChange={(e) => setCustomerName(e.target.value)} />
           </Field>
           <Field label="ফোন নম্বর">
             <input
-              style={styles.textInput}
+              className={INPUT_CLS}
               type="tel"
               inputMode="numeric"
               maxLength={11}
@@ -198,11 +238,11 @@ export default function CustomerChat() {
           </Field>
 
           <Field label="মাছ নির্বাচন করুন">
-            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+            <div className="flex flex-col gap-2.5">
               {orderLines.map((line, i) => (
-                <div key={i} style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                <div key={i} className="flex gap-2 items-center">
                   <select
-                    style={{ ...styles.textInput, flex: 2, minWidth: 0, width: "100%" }}
+                    className={`${INPUT_CLS} flex-[2] min-w-0`}
                     value={line.fishId}
                     onChange={(e) => updateLine(i, "fishId", e.target.value)}
                   >
@@ -217,7 +257,7 @@ export default function CustomerChat() {
                     })}
                   </select>
                   <input
-                    style={{ ...styles.textInput, flex: 1, minWidth: 0, width: "100%" }}
+                    className={`${INPUT_CLS} flex-1 min-w-0`}
                     type="number"
                     min="0.5"
                     step="0.5"
@@ -225,58 +265,119 @@ export default function CustomerChat() {
                     onChange={(e) => updateLine(i, "qty", e.target.value)}
                   />
                   {orderLines.length > 1 && (
-                    <button type="button" onClick={() => removeLine(i)} style={{ ...styles.backButton, flexShrink: 0 }} aria-label="মুছুন">✕</button>
+                    <button
+                      type="button"
+                      onClick={() => removeLine(i)}
+                      className="border-none bg-transparent p-1 text-ink shrink-0"
+                      aria-label="মুছুন"
+                    >
+                      ✕
+                    </button>
                   )}
                 </div>
               ))}
-              <button type="button" onClick={addLine} style={styles.secondaryButton}>+ আরেকটি মাছ যোগ করুন</button>
+              <button
+                type="button"
+                onClick={addLine}
+                className="mt-1.5 bg-page border-[1.5px] border-accent text-header rounded-[10px] px-[18px] py-[9px] font-semibold text-[13.5px]"
+              >
+                + আরেকটি মাছ যোগ করুন
+              </button>
             </div>
           </Field>
 
-          <div style={styles.totalBox}>
+          <div className="flex items-center justify-between bg-header text-[#F6F1E7] rounded-xl px-4 py-3 text-[14.5px] font-semibold">
             <span>মোট</span>
-            <span style={styles.totalAmount}>৳{runningTotal.toFixed(2)}</span>
+            <span className="text-[19px] font-bold">৳{runningTotal.toFixed(2)}</span>
           </div>
 
-          <div style={styles.bkashCard}>
-            <div style={styles.bkashCardRow}>
-              <span style={styles.bkashCardLabel}>শপের বিকাশ নম্বর (Send Money)</span>
-              <span style={styles.bkashCardNumber}>{import.meta.env.VITE_SHOP_BKASH_NUMBER}</span>
+          <div className="bg-[#EFF7F4] border border-[#BFE0D4] rounded-xl px-3.5 py-3">
+            <div className="flex flex-col gap-0.5 mb-1.5">
+              <span className="text-[12.5px] text-muted font-medium">শপের বিকাশ নম্বর (Send Money)</span>
+              <span className="text-[18px] font-bold text-[#1C6E4A] tracking-wide">
+                {import.meta.env.VITE_SHOP_BKASH_NUMBER}
+              </span>
             </div>
-            <div style={styles.bkashCardHint}>উপরের নম্বরে মোট পরিমাণ বিকাশ করে নিচে ট্রানজেকশন নম্বর লিখুন।</div>
+            <div className="text-[12.5px] text-ink leading-[1.5]">
+              উপরের নম্বরে মোট পরিমাণ বিকাশ করে নিচে ট্রানজেকশন নম্বর লিখুন।
+            </div>
+          </div>
+
+          <Field label="বিকাশ ট্রানজেকশন নম্বর">
             <input
-              style={{ ...styles.textInput, background: "#FFFFFF", marginTop: 10 }}
+              className={INPUT_CLS}
               value={bkashTxnId}
               onChange={(e) => setBkashTxnId(e.target.value)}
-              placeholder="বিকাশ ট্রানজেকশন নম্বর, যেমন: 8N7A6B5C4D"
+              placeholder="যেমন: 8N7A6B5C4D"
             />
-          </div>
+          </Field>
 
           <Field label="ডেলিভারি ঠিকানা">
-            <input style={styles.textInput} placeholder="যেমন: আগ্রাবাদ, জিইসি" value={area} onChange={(e) => setArea(e.target.value)} />
+            <input
+              className={INPUT_CLS}
+              placeholder="যেমন: আগ্রাবাদ, জিইসি"
+              value={area}
+              onChange={(e) => setArea(e.target.value)}
+            />
           </Field>
           <Field label="নোট (ঐচ্ছিক)">
-            <textarea style={styles.textInput} rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
+            <textarea className={INPUT_CLS} rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
           </Field>
 
-          <div style={styles.disclaimer}>
+          <div className="bg-[#E1EFF4] border border-line border-l-4 border-l-accent rounded-[10px] px-[13px] py-[11px] text-[13px] font-medium text-header leading-[1.55]">
             এটি তাৎক্ষণিক অর্ডার নয়। স্টাফ পর্যালোচনা করে মজুত ও ডেলিভারি নিশ্চিত করার পর যোগাযোগ করবেন।
           </div>
 
-          <button style={styles.ctaButton} onClick={handleSubmitOrder} disabled={sending}>
+          <button
+            className="w-full bg-accent text-[#F3F8F9] border-none rounded-xl p-[11px] font-semibold text-[14.5px] disabled:opacity-50"
+            onClick={handleSubmitOrder}
+            disabled={sending}
+          >
             স্টাফ রিভিউয়ের জন্য পাঠান
           </button>
         </div>
       )}
 
       {view === "submitted" && (
-        <div style={styles.submittedView}>
-          <div style={styles.checkCircle}>✓</div>
-          <div style={{ fontWeight: 600, fontSize: 16, color: "var(--text)" }}>অনুরোধ পাঠানো হয়েছে</div>
-          <div style={{ fontSize: 13.5, color: "var(--muted)", textAlign: "center", lineHeight: 1.6, maxWidth: 280 }}>
+        <div className="flex-1 flex flex-col items-center justify-center gap-3.5 p-8">
+          <div className="w-14 h-14 rounded-full bg-[#DCEEE4] flex items-center justify-center text-[#2F6B52] font-bold text-xl">
+            ✓
+          </div>
+          <div className="font-semibold text-[16px] text-ink">অনুরোধ পাঠানো হয়েছে</div>
+          <div className="text-[13.5px] text-muted text-center leading-[1.6] max-w-[280px]">
             {submittedSummary} — স্টাফ এটি পর্যালোচনা করে মজুত ও ডেলিভারি নিশ্চিত করার পর আপনার সাথে যোগাযোগ করবেন। এটি এখনো নিশ্চিত অর্ডার নয়।
           </div>
-          <button style={styles.secondaryButton} onClick={() => setView("chat")}>চ্যাটে ফিরে যান</button>
+          <button
+            className="mt-1.5 bg-page border-[1.5px] border-accent text-header rounded-[10px] px-[18px] py-[9px] font-semibold text-[13.5px]"
+            onClick={() => setView("chat")}
+          >
+            চ্যাটে ফিরে যান
+          </button>
+        </div>
+      )}
+
+      {lightboxImage && (
+        <div
+          onClick={() => setLightboxImage(null)}
+          className="fixed inset-0 z-[1000] bg-header/90 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label={lightboxImage.name_bn || "মাছের ছবি"}
+        >
+          <button
+            type="button"
+            onClick={() => setLightboxImage(null)}
+            className="absolute top-4 right-4 w-[38px] h-[38px] rounded-full border-none bg-white/20 text-white text-lg font-bold flex items-center justify-center"
+            aria-label="বন্ধ করুন"
+          >
+            ✕
+          </button>
+          <img
+            src={lightboxImage.url}
+            alt={lightboxImage.name_bn || "মাছের ছবি"}
+            onClick={(e) => e.stopPropagation()}
+            className="max-w-[94vw] max-h-[86vh] object-contain rounded-xl shadow-2xl"
+          />
         </div>
       )}
     </div>
@@ -285,87 +386,20 @@ export default function CustomerChat() {
 
 function Field({ label, children }) {
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-      <label style={{ fontSize: 13, color: "var(--text)", fontWeight: 600 }}>{label}</label>
+    <div className="flex flex-col gap-1.5">
+      <label className="text-[13px] text-ink font-semibold">{label}</label>
       {children}
     </div>
   );
 }
 
-const styles = {
-  phone: {
-    maxWidth: 480,
-    margin: "0 auto",
-    height: "100vh",
-    overflowY: "auto",
-    background: "var(--page-bg)",
-    display: "flex",
-    flexDirection: "column",
-  },
-  header: {
-    position: "sticky",
-    top: 0,
-    zIndex: 10,
-    background: "var(--header-bg)",
-    padding: "18px 20px 16px",
-    display: "flex",
-    flexDirection: "column",
-    gap: 2,
-  },
-  headerRow: { display: "flex", alignItems: "center", gap: 10 },
-  logo: { width: 30, height: 30, borderRadius: "50%", background: "var(--accent)" },
-  brand: { fontFamily: "'Fraunces', serif", fontWeight: 600, fontSize: 21, color: "#F6F1E7" },
-  subtitle: { fontSize: 13, color: "#BBD6DE", marginLeft: 40 },
-  messages: { flex: 1, padding: "16px 16px 10px", display: "flex", flexDirection: "column", gap: 10 },
-  ctaButton: { width: "100%", background: "var(--accent)", color: "#F3F8F9", border: "none", borderRadius: 12, padding: 11, fontWeight: 600, fontSize: 14.5 },
-  inputBar: { background: "#FFFFFF", borderTop: "1px solid var(--border)", padding: "10px 14px", display: "flex", alignItems: "center", gap: 10, position: "sticky", bottom: 0 },
-  input: { flex: 1, border: "1px solid var(--border)", borderRadius: 999, padding: "10px 14px", fontSize: 14, background: "#F3F8F9", color: "var(--text)" },
-  sendButton: { width: 38, height: 38, borderRadius: "50%", border: "none", background: "var(--header-bg)", color: "#F6F1E7" },
-  formView: { flex: 1, padding: "18px 18px 14px", display: "flex", flexDirection: "column", gap: 16 },
-  backButton: { border: "none", background: "none", padding: 4, color: "var(--text)" },
-  textInput: {
-    border: "1px solid var(--border)",
-    borderRadius: 10,
-    padding: "10px 12px",
-    fontSize: 14,
-    background: "#F6FAFB",
-    color: "var(--text)",
-    fontFamily: "inherit",
-  },
-  totalBox: {
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    background: "var(--header-bg)",
-    color: "#F6F1E7",
-    borderRadius: 12,
-    padding: "12px 16px",
-    fontSize: 14.5,
-    fontWeight: 600,
-  },
-  totalAmount: { fontSize: 19, fontWeight: 700 },
-  bkashCard: {
-    background: "#EFF7F4",
-    border: "1px solid #BFE0D4",
-    borderRadius: 12,
-    padding: "12px 14px",
-  },
-  bkashCardRow: { display: "flex", flexDirection: "column", gap: 2, marginBottom: 6 },
-  bkashCardLabel: { fontSize: 12.5, color: "var(--muted)", fontWeight: 500 },
-  bkashCardNumber: { fontSize: 18, fontWeight: 700, color: "#1C6E4A", letterSpacing: 0.5 },
-  bkashCardHint: { fontSize: 12.5, color: "var(--text)", lineHeight: 1.5 },
-  disclaimer: { background: "#F5EAD0", border: "1px solid #E2CE9C", borderRadius: 10, padding: "10px 12px", fontSize: 12.5, color: "#6B4F12", lineHeight: 1.5 },
-  submittedView: { flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 14, padding: 32 },
-  checkCircle: { width: 56, height: 56, borderRadius: "50%", background: "#DCEEE4", display: "flex", alignItems: "center", justifyContent: "center", color: "#2F6B52", fontWeight: 700 },
-  secondaryButton: {
-    marginTop: 6,
-    background: "#EAF2F4",
-    border: "1.5px solid var(--accent)",
-    color: "var(--header-bg)",
-    borderRadius: 10,
-    padding: "9px 18px",
-    fontWeight: 600,
-    fontSize: 13.5,
-    fontFamily: "inherit",
-  },
-};
+function renderFormattedText(text) {
+  const parts = String(text || "").split(/(\*\*[^*]+\*\*)/g);
+  return parts.map((part, i) =>
+    part.startsWith("**") && part.endsWith("**") ? (
+      <strong key={i} className="font-bold">{part.slice(2, -2)}</strong>
+    ) : (
+      part
+    )
+  );
+}

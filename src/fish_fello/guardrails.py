@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import re
+import threading
+import time
+from collections import defaultdict, deque
 from typing import Any
 
 from fish_fello.schemas import AssistantReply, ToolRequest
@@ -10,6 +13,35 @@ from fish_fello.tools import check_inventory, lookup_order_status, prepare_order
 
 MAX_INPUT_CHARACTERS = 2000
 MAX_TOOL_CALLS_PER_TURN = 3
+RATE_LIMIT_MAX_REQUESTS = 10
+RATE_LIMIT_WINDOW_SECONDS = 60
+
+_rate_lock = threading.Lock()
+_rate_buckets: dict[str, deque[float]] = defaultdict(deque)
+
+
+class RateLimitExceeded(Exception):
+    """Raised when a customer sends too many messages within the rate window."""
+
+
+def check_rate_limit(
+    key: str,
+    *,
+    max_requests: int = RATE_LIMIT_MAX_REQUESTS,
+    window_seconds: int = RATE_LIMIT_WINDOW_SECONDS,
+) -> None:
+    """Enforce a sliding-window per-minute message limit per client."""
+    now = time.monotonic()
+    cutoff = now - window_seconds
+    with _rate_lock:
+        bucket = _rate_buckets[key]
+        while bucket and bucket[0] <= cutoff:
+            bucket.popleft()
+        if len(bucket) >= max_requests:
+            raise RateLimitExceeded(
+                "অনেক দ্রুত বার্তা পাঠানো হচ্ছে। অনুগ্রহ করে ১ মিনিট পর আবার চেষ্টা করুন।"
+            )
+        bucket.append(now)
 
 _EMAIL = re.compile(r"\b[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}\b")
 _PHONE = re.compile(r"(?<!\w)(?:\+?\d[\d\s().-]{7,}\d)(?!\w)")

@@ -20,6 +20,9 @@ const EMPTY_STOCK_FORM = {
   listed: true,
 };
 
+const INPUT_CLS =
+  "w-full border border-line rounded-[10px] px-3 py-2.5 text-[14px] bg-[#F6FAFB] text-ink font-sans focus:outline-none focus:border-accent";
+
 export default function StaffPage() {
   const [key, setKey] = useState(getStaffKey());
   const [keyInput, setKeyInput] = useState("");
@@ -37,7 +40,8 @@ export default function StaffPage() {
   const [imageMsg, setImageMsg] = useState("");
   const [imageUrls, setImageUrls] = useState([]);
 
-  function saveKey() {
+  function saveKey(e) {
+    if (e) e.preventDefault();
     setStaffKey(keyInput.trim());
     setKey(keyInput.trim());
   }
@@ -130,7 +134,11 @@ export default function StaffPage() {
               listed: stockForm.listed,
             };
       const res = await updateStock([payload]);
-      setStockMsg(res.created.length ? `নতুন যোগ হয়েছে: ${res.created.join(", ")}` : `আপডেট হয়েছে: ${res.updated.join(", ")}`);
+      setStockMsg(
+        res.created.length
+          ? `নতুন যোগ হয়েছে: ${res.created.join(", ")}`
+          : `আপডেট হয়েছে: ${res.updated.join(", ")}`
+      );
       setStockForm(EMPTY_STOCK_FORM);
       await loadStockList();
     } catch (err) {
@@ -159,114 +167,275 @@ export default function StaffPage() {
 
   if (!key) {
     return (
-      <div style={{ maxWidth: 360, margin: "80px auto", fontFamily: "sans-serif" }}>
-        <h2>Staff Login</h2>
-        <input type="password" placeholder="Staff key" value={keyInput} onChange={(e) => setKeyInput(e.target.value)} style={{ width: "100%", padding: 10, marginBottom: 10 }} />
-        <button onClick={saveKey} style={{ width: "100%", padding: 10 }}>Enter</button>
+      <div className="min-h-screen bg-page flex flex-col items-center justify-center p-4">
+        <div className="w-full max-w-[380px] bg-white border border-line rounded-2xl overflow-hidden shadow-sm">
+          <div className="bg-header px-5 py-4 flex items-center gap-2.5">
+            <div className="w-[28px] h-[28px] rounded-full bg-accent shrink-0" />
+            <div>
+              <div className="font-brand font-semibold text-[19px] text-[#F6F1E7]">Fish Fello</div>
+              <div className="text-[12px] text-[#BBD6DE]">Staff Portal</div>
+            </div>
+          </div>
+          <form onSubmit={saveKey} className="p-5 flex flex-col gap-3.5">
+            <h2 className="text-[16px] font-semibold text-ink m-0">Staff Login</h2>
+            <input
+              type="password"
+              placeholder="Staff key"
+              value={keyInput}
+              onChange={(e) => setKeyInput(e.target.value)}
+              className={INPUT_CLS}
+            />
+            <button
+              type="submit"
+              className="w-full bg-accent text-[#F3F8F9] border-none rounded-xl py-2.5 font-semibold text-[14.5px] hover:opacity-95 transition"
+            >
+              Enter
+            </button>
+          </form>
+        </div>
       </div>
     );
   }
 
   return (
-    <div style={{ maxWidth: 720, margin: "0 auto", padding: 20, fontFamily: "sans-serif" }}>
-      <h2>
-        Staff Dashboard{" "}
-        {count > 0 && <span style={{ background: "#C0392B", color: "#fff", borderRadius: 999, padding: "2px 10px", fontSize: 14 }}>{count}</span>}
-      </h2>
-
-      {error && <p style={{ color: "red" }}>{error}</p>}
-
-      <section>
-        <h3>Pending reviews</h3>
-        {reviews.length === 0 && <p>No pending reviews.</p>}
-        {reviews.map((r) => (
-          <div key={r.conversation_id} style={{ border: "1px solid #ccc", borderRadius: 8, padding: 12, marginBottom: 10 }}>
-            <div><strong>{r.request.order_id}</strong> — {r.request.area}</div>
-            <ul>
-              {(r.request.items || []).map((item, i) => (
-                <li key={i}>{item.fish_id}: {item.quantity_kg} kg @ ৳{item.price_per_kg}/kg</li>
-              ))}
-            </ul>
-            <div><strong>মোট: ৳{Number(r.request.total_price || 0).toFixed(2)}</strong></div>
-            <div>বিকাশ ট্রানজেকশন: <strong>{r.request.bkash_transaction_id || "—"}</strong></div>
-            {r.request.customer_note && <div>Note: {r.request.customer_note}</div>}
-            <button onClick={() => handleDecision(r.conversation_id, "approve")} style={{ marginRight: 8 }}>Approve</button>
-            <button onClick={() => handleDecision(r.conversation_id, "reject")}>Reject</button>
+    <div className="min-h-screen bg-page">
+      <div className="max-w-[720px] mx-auto min-h-screen flex flex-col">
+        <header className="sticky top-0 z-10 bg-header px-5 pt-[18px] pb-4 flex items-center justify-between">
+          <div>
+            <div className="flex items-center gap-2.5">
+              <div className="w-[30px] h-[30px] rounded-full bg-accent shrink-0" />
+              <div className="font-brand font-semibold text-[21px] text-[#F6F1E7]">Fish Fello</div>
+            </div>
+            <div className="text-[13px] text-[#BBD6DE] ml-10">Staff Dashboard</div>
           </div>
-        ))}
-      </section>
-
-      <section>
-        <h3>Stock</h3>
-        <div style={{ display: "flex", gap: 8, marginBottom: 10 }}>
-          <button type="button" onClick={() => switchStockMode("add")} style={{ fontWeight: stockMode === "add" ? 700 : 400 }}>
-            নতুন মাছ যোগ করুন
-          </button>
-          <button type="button" onClick={() => switchStockMode("correct")} style={{ fontWeight: stockMode === "correct" ? 700 : 400 }}>
-            বিদ্যমান মাছ সংশোধন করুন
-          </button>
-        </div>
-
-        <form onSubmit={handleStockSubmit} style={{ display: "flex", flexDirection: "column", gap: 8, maxWidth: 360 }}>
-          {stockMode === "correct" ? (
-            <select value={stockForm.fish_id} onChange={(e) => handlePickExistingFish(e.target.value)} required>
-              <option value="" disabled>মাছ বাছাই করুন</option>
-              {stockList.map((f) => (
-                <option key={f.fish_id} value={f.fish_id}>
-                  {f.name_bn} {f.listed ? "" : "(unlisted)"}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <input
-              placeholder="সংক্ষিপ্ত বাংলিশ নাম (e.g. ilish)"
-              value={stockForm.banglish_tag}
-              onChange={(e) => setStockForm({ ...stockForm, banglish_tag: e.target.value })}
-              required
-            />
+          {count > 0 && (
+            <span className="bg-[#C0392B] text-white rounded-full px-3 py-0.5 text-[13px] font-semibold">
+              {count} pending
+            </span>
           )}
-          <input placeholder="নাম (বাংলা)" value={stockForm.name_bn} onChange={(e) => setStockForm({ ...stockForm, name_bn: e.target.value })} required />
-          <input
-            placeholder="বানান (কমা দিয়ে আলাদা) — যেমন: elish, illish, hilsha"
-            value={stockForm.name_variants}
-            onChange={(e) => setStockForm({ ...stockForm, name_variants: e.target.value })}
-          />
-          <input placeholder="দাম (প্রতি কেজি)" type="number" value={stockForm.price_per_kg} onChange={(e) => setStockForm({ ...stockForm, price_per_kg: e.target.value })} required />
-          <input placeholder="মজুত (কেজি)" type="number" value={stockForm.stock_kg} onChange={(e) => setStockForm({ ...stockForm, stock_kg: e.target.value })} required />
-          <label><input type="checkbox" checked={stockForm.listed} onChange={(e) => setStockForm({ ...stockForm, listed: e.target.checked })} /> Listed</label>
-          <button type="submit">Save</button>
-        </form>
-        {stockMsg && <p>{stockMsg}</p>}
-      </section>
+        </header>
 
-      <section>
-        <h3>Fish photos (replaces old set, max 5)</h3>
-        <form onSubmit={handleImageUpload} style={{ display: "flex", flexDirection: "column", gap: 8, maxWidth: 360 }}>
-          <select value={imageFishId} onChange={(e) => setImageFishId(e.target.value)} required>
-            <option value="" disabled>মাছ বাছাই করুন</option>
-            {stockList.map((f) => (
-              <option key={f.fish_id} value={f.fish_id}>
-                {f.name_bn}
-              </option>
-            ))}
-          </select>
-          <input
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            multiple
-            onChange={(e) => setImageFiles(Array.from(e.target.files))}
-          />
-          <button type="submit">Upload photos</button>
-        </form>
-        {imageMsg && <p>{imageMsg}</p>}
-        {imageUrls.length > 0 && (
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
-            {imageUrls.map((url, i) => (
-              <img key={i} src={url} alt="" style={{ width: 80, height: 80, objectFit: "cover", borderRadius: 6 }} />
-            ))}
-          </div>
-        )}
-      </section>
+        <main className="flex-1 p-4 flex flex-col gap-5">
+          {error && (
+            <div className="bg-[#FDF2F2] border border-[#F5C2C2] text-[#A92B2B] rounded-xl px-4 py-3 text-[13.5px] font-medium">
+              {error}
+            </div>
+          )}
+
+          {/* Pending Reviews */}
+          <section className="bg-white border border-line rounded-2xl p-4 flex flex-col gap-3">
+            <h3 className="text-[16px] font-semibold text-ink m-0">Pending reviews</h3>
+            {reviews.length === 0 && (
+              <p className="text-[14px] text-muted m-0">No pending reviews.</p>
+            )}
+            <div className="flex flex-col gap-3">
+              {reviews.map((r) => (
+                <div
+                  key={r.conversation_id}
+                  className="bg-[#F6FAFB] border border-line rounded-xl p-3.5 flex flex-col gap-2"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <strong className="text-[15px] text-header">{r.request.order_id}</strong>
+                    <span className="text-[13px] text-muted">{r.request.area}</span>
+                  </div>
+                  <ul className="m-0 pl-5 text-[13.5px] text-ink space-y-0.5">
+                    {(r.request.items || []).map((item, i) => (
+                      <li key={i}>
+                        {item.fish_id}: {item.quantity_kg} kg @ ৳{item.price_per_kg}/kg
+                      </li>
+                    ))}
+                  </ul>
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13.5px] pt-1 border-t border-line/70">
+                    <div>
+                      <span className="text-muted">মোট: </span>
+                      <strong className="text-header">৳{Number(r.request.total_price || 0).toFixed(2)}</strong>
+                    </div>
+                    <div>
+                      <span className="text-muted">বিকাশ ট্রানজেকশন: </span>
+                      <strong className="text-[#1C6E4A]">{r.request.bkash_transaction_id || "—"}</strong>
+                    </div>
+                  </div>
+                  {r.request.customer_note && (
+                    <div className="text-[13px] text-muted">Note: {r.request.customer_note}</div>
+                  )}
+                  <div className="flex gap-2.5 pt-1">
+                    <button
+                      onClick={() => handleDecision(r.conversation_id, "approve")}
+                      className="flex-1 bg-accent text-[#F3F8F9] border-none rounded-[10px] py-2 font-semibold text-[13.5px] hover:opacity-95 transition"
+                    >
+                      Approve
+                    </button>
+                    <button
+                      onClick={() => handleDecision(r.conversation_id, "reject")}
+                      className="flex-1 bg-page border-[1.5px] border-line text-ink rounded-[10px] py-2 font-semibold text-[13.5px] hover:border-accent transition"
+                    >
+                      Reject
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          {/* Stock Management */}
+          <section className="bg-white border border-line rounded-2xl p-4 flex flex-col gap-3.5">
+            <h3 className="text-[16px] font-semibold text-ink m-0">Stock</h3>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => switchStockMode("add")}
+                className={`flex-1 rounded-[10px] px-3 py-2 text-[13.5px] transition border ${
+                  stockMode === "add"
+                    ? "bg-header text-[#F6F1E7] border-header font-semibold"
+                    : "bg-page text-ink border-line font-medium"
+                }`}
+              >
+                নতুন মাছ যোগ করুন
+              </button>
+              <button
+                type="button"
+                onClick={() => switchStockMode("correct")}
+                className={`flex-1 rounded-[10px] px-3 py-2 text-[13.5px] transition border ${
+                  stockMode === "correct"
+                    ? "bg-header text-[#F6F1E7] border-header font-semibold"
+                    : "bg-page text-ink border-line font-medium"
+                }`}
+              >
+                বিদ্যমান মাছ সংশোধন করুন
+              </button>
+            </div>
+
+            <form onSubmit={handleStockSubmit} className="flex flex-col gap-2.5">
+              {stockMode === "correct" ? (
+                <select
+                  className={INPUT_CLS}
+                  value={stockForm.fish_id}
+                  onChange={(e) => handlePickExistingFish(e.target.value)}
+                  required
+                >
+                  <option value="" disabled>মাছ বাছাই করুন</option>
+                  {stockList.map((f) => (
+                    <option key={f.fish_id} value={f.fish_id}>
+                      {f.name_bn} {f.listed ? "" : "(unlisted)"}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  className={INPUT_CLS}
+                  placeholder="সংক্ষিপ্ত বাংলিশ নাম (e.g. ilish)"
+                  value={stockForm.banglish_tag}
+                  onChange={(e) => setStockForm({ ...stockForm, banglish_tag: e.target.value })}
+                  required
+                />
+              )}
+              <input
+                className={INPUT_CLS}
+                placeholder="নাম (বাংলা)"
+                value={stockForm.name_bn}
+                onChange={(e) => setStockForm({ ...stockForm, name_bn: e.target.value })}
+                required
+              />
+              <input
+                className={INPUT_CLS}
+                placeholder="বানান (কমা দিয়ে আলাদা) — যেমন: elish, illish, hilsha"
+                value={stockForm.name_variants}
+                onChange={(e) => setStockForm({ ...stockForm, name_variants: e.target.value })}
+              />
+              <div className="grid grid-cols-2 gap-2.5">
+                <input
+                  className={INPUT_CLS}
+                  placeholder="দাম (প্রতি কেজি)"
+                  type="number"
+                  value={stockForm.price_per_kg}
+                  onChange={(e) => setStockForm({ ...stockForm, price_per_kg: e.target.value })}
+                  required
+                />
+                <input
+                  className={INPUT_CLS}
+                  placeholder="মজুত (কেজি)"
+                  type="number"
+                  value={stockForm.stock_kg}
+                  onChange={(e) => setStockForm({ ...stockForm, stock_kg: e.target.value })}
+                  required
+                />
+              </div>
+              <label className="inline-flex items-center gap-2 text-[14px] text-ink font-medium cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={stockForm.listed}
+                  onChange={(e) => setStockForm({ ...stockForm, listed: e.target.checked })}
+                  className="accent-accent w-4 h-4"
+                />
+                Listed
+              </label>
+              <button
+                type="submit"
+                className="w-full bg-accent text-[#F3F8F9] border-none rounded-xl py-2.5 font-semibold text-[14.5px] hover:opacity-95 transition"
+              >
+                Save
+              </button>
+            </form>
+            {stockMsg && (
+              <p className="m-0 text-[13.5px] font-medium text-header bg-[#E1EFF4] border border-line rounded-lg px-3 py-2">
+                {stockMsg}
+              </p>
+            )}
+          </section>
+
+          {/* Fish Photos */}
+          <section className="bg-white border border-line rounded-2xl p-4 flex flex-col gap-3.5">
+            <h3 className="text-[16px] font-semibold text-ink m-0">
+              Fish photos <span className="text-[13px] font-normal text-muted">(replaces old set, max 5)</span>
+            </h3>
+            <form onSubmit={handleImageUpload} className="flex flex-col gap-2.5">
+              <select
+                className={INPUT_CLS}
+                value={imageFishId}
+                onChange={(e) => setImageFishId(e.target.value)}
+                required
+              >
+                <option value="" disabled>মাছ বাছাই করুন</option>
+                {stockList.map((f) => (
+                  <option key={f.fish_id} value={f.fish_id}>
+                    {f.name_bn}
+                  </option>
+                ))}
+              </select>
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                multiple
+                onChange={(e) => setImageFiles(Array.from(e.target.files))}
+                className="w-full text-[13.5px] text-ink file:mr-3 file:py-2 file:px-3.5 file:rounded-lg file:border file:border-accent file:bg-page file:text-header file:font-semibold file:cursor-pointer"
+              />
+              <button
+                type="submit"
+                className="w-full bg-page border-[1.5px] border-accent text-header rounded-xl py-2.5 font-semibold text-[14px] hover:bg-[#DCE9ED] transition"
+              >
+                Upload photos
+              </button>
+            </form>
+            {imageMsg && (
+              <p className="m-0 text-[13.5px] font-medium text-header bg-[#E1EFF4] border border-line rounded-lg px-3 py-2">
+                {imageMsg}
+              </p>
+            )}
+            {imageUrls.length > 0 && (
+              <div className="flex gap-2 flex-wrap">
+                {imageUrls.map((url, i) => (
+                  <img
+                    key={i}
+                    src={url}
+                    alt=""
+                    className="w-20 h-20 object-cover rounded-[10px] border border-line"
+                  />
+                ))}
+              </div>
+            )}
+          </section>
+        </main>
+      </div>
     </div>
   );
 }

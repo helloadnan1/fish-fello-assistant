@@ -10,7 +10,12 @@ from pydantic import BaseModel, Field
 from langgraph.types import Command
 
 from fish_fello.graph import open_persistent_fish_fello_graph
-from fish_fello.guardrails import redact_personal_data, validate_customer_input
+from fish_fello.guardrails import (
+    RateLimitExceeded,
+    check_rate_limit,
+    redact_personal_data,
+    validate_customer_input,
+)
 from fish_fello.models import build_chat_models
 from fish_fello.schemas import ToolRequest
 from fish_fello.db import get_cursor
@@ -40,6 +45,7 @@ class ChatResponse(BaseModel):
     abstained: bool = False
     pending_review: dict[str, Any] | None = None
     tool_results: list[dict[str, Any]] = Field(default_factory=list)
+    images: list[dict[str, str]] = Field(default_factory=list)
 
 
 class StaffDecisionRequest(BaseModel):
@@ -175,11 +181,7 @@ def health() -> dict[str, str]:
 def inventory() -> list[InventoryItem]:
     """Public: today's listed fish, for the customer order-form dropdown."""
     result = check_inventory()
-    images = get_images_for_all_fish()
-    return [
-        InventoryItem(**item, image_urls=images.get(item["id"], []))
-        for item in result["items"]
-    ]
+    return [InventoryItem(**item) for item in result["items"]]
 
 
 @app.get("/staff/reviews", response_model=list[PendingReview])
@@ -209,6 +211,8 @@ def staff_stock_list(_: None = Depends(require_staff)) -> list[StaffStockItem]:
 def chat(payload: ChatRequest, request: Request) -> ChatResponse:
     """Run one chat turn or return the staff-review interrupt payload."""
     try:
+        client_host = request.client.host if request.client else payload.conversation_id
+        check_rate_limit(client_host)
         message = redact_personal_data(validate_customer_input(payload.message))
         result = _workflow(request).invoke(
             {
@@ -217,6 +221,8 @@ def chat(payload: ChatRequest, request: Request) -> ChatResponse:
             },
             {"configurable": {"thread_id": payload.conversation_id}},
         )
+    except RateLimitExceeded as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except RuntimeError as exc:
@@ -241,6 +247,7 @@ def chat(payload: ChatRequest, request: Request) -> ChatResponse:
         citations=response.get("citations", []),
         abstained=bool(response.get("abstained", False)),
         tool_results=response.get("tool_results", []),
+        images=response.get("images", []),
     )
 
 
@@ -315,8 +322,8 @@ def update_stock(
                     raise HTTPException(status_code=422, detail="New fish requires banglish_tag.")
                 fish_id = _generate_unique_fish_id(item.banglish_tag)
                 cur.execute(
-                    "INSERT INTO stock_items (fish_id, name_bn, price_per_kg, stock_kg, listed, name_variants) VALUES (%s, %s, %s, %s, %s, %s)",
-                    (fish_id, item.name_bn, item.price_per_kg, item.stock_kg, item.listed, item.name_variants),
+                    "INSERT INTO stock_items (fish_id, name_en, name_bn, price_per_kg, stock_kg, listed, name_variants) VALUES (%s, %s, %s, %s, %s, %s, %s)",
+                    (fish_id, item.banglish_tag.strip(), item.name_bn, item.price_per_kg, item.stock_kg, item.listed, item.name_variants),
                 )
                 created.append(fish_id)
     return StockUpdateResponse(updated=updated, created=created)

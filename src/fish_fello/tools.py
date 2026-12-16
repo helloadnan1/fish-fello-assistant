@@ -9,6 +9,7 @@ from typing import Any
 from pydantic import BaseModel, Field, ValidationError, field_validator
 
 from fish_fello.db import get_cursor
+from fish_fello.storage import get_images_for_all_fish
 
 BD_PHONE_RE = re.compile(r"^01[3-9]\d{8}$")
 
@@ -78,36 +79,84 @@ def _validate(model: type[BaseModel], values: dict[str, Any]) -> BaseModel:
         raise ValueError(f"Invalid tool input: {details}") from exc
 
 
+_GENERIC_INVENTORY_WORDS = {
+    "fish", "fishes", "mach", "machh", "maach", "মাছ", "মাছের",
+    "price", "prices", "rate", "dam", "daam", "দাম", "রেট", "টাকা",
+    "stock", "available", "availability", "ase", "ache", "achhe", "aseh", "আছে", "পাওয়া", "যায়",
+    "ki", "kiki", "kon", "sob", "shob", "all", "list", "menu", "today", "ajker", "ajke",
+    "কী", "কি", "কোন", "সব", "তালিকা", "আজকের", "আজকে",
+    "what", "which", "do", "you", "have", "any", "the", "a", "an", "is", "are", "for", "of",
+    "koto", "কত", "er", "ta", "gulo", "gulor", "bazarer", "market", "show", "tell", "me",
+}
+
+
+def _is_general_inventory_query(query_text: str) -> bool:
+    """Return True when the query asks for the general fish list rather than a specific fish."""
+    tokens = re.findall(r"[a-zA-Z0-9]+|[\u0980-\u09FF]+", query_text.casefold())
+    if not tokens:
+        return True
+    return all(token in _GENERIC_INVENTORY_WORDS for token in tokens)
+
+
+def _matches_fish(item: dict[str, Any], raw_query: str, needle: str) -> bool:
+    if item.get("name_bn") and item["name_bn"] in raw_query:
+        return True
+    if item.get("name_en") and item["name_en"].casefold() in needle:
+        return True
+    if item["id"].casefold() in needle:
+        return True
+    return any(
+        variant.strip() and variant.casefold() in needle
+        for variant in (item.get("name_variants") or [])
+    )
+
+
 def check_inventory(fish_id: str | None = None, query_text: str = "") -> dict[str, Any]:
     args = _validate(InventoryInput, {"fish_id": fish_id, "query_text": query_text})
     with get_cursor() as cur:
         if args.fish_id:
             cur.execute(
-                "SELECT fish_id AS id, name_en, name_bn, price_per_kg, stock_kg, name_variants "
+                "SELECT fish_id AS id, name_en, name_bn, price_per_kg, stock_kg, listed, name_variants "
                 "FROM stock_items WHERE listed = true AND fish_id = %s",
                 (args.fish_id,),
             )
         else:
             cur.execute(
-                "SELECT fish_id AS id, name_en, name_bn, price_per_kg, stock_kg, name_variants "
-                "FROM stock_items WHERE listed = true"
+                "SELECT fish_id AS id, name_en, name_bn, price_per_kg, stock_kg, listed, name_variants "
+                "FROM stock_items"
             )
-        items = [dict(row) for row in cur.fetchall()]
-    if args.fish_id and not items:
+        all_items = [dict(row) for row in cur.fetchall()]
+
+    if args.fish_id and not all_items:
         raise ValueError(f"No listed fish found for id '{args.fish_id}'.")
 
-    if args.query_text.strip():
-        needle = args.query_text.casefold()
-        matched = [
-            item for item in items
-            if item["name_bn"] in args.query_text
-            or item["id"].casefold() in needle
-            or any(variant.casefold() in needle for variant in (item.get("name_variants") or []))
-        ]
-        if matched:
-            items = matched
+    images_by_fish = get_images_for_all_fish()
+    for item in all_items:
+        item["image_urls"] = images_by_fish.get(item["id"], [])
 
-    return {"items": items}
+    listed_items = [item for item in all_items if item.get("listed", True)]
+    if not args.query_text.strip():
+        return {"items": listed_items}
+
+    needle = args.query_text.casefold()
+    matched_all = [item for item in all_items if _matches_fish(item, args.query_text, needle)]
+
+    if matched_all:
+        available = [
+            item for item in matched_all
+            if item.get("listed", True) and float(item.get("stock_kg") or 0) > 0
+        ]
+        if available:
+            return {"items": available}
+        return {"items": [], "out_of_stock": True}
+
+    if _is_general_inventory_query(args.query_text):
+        available_listed = [
+            item for item in listed_items if float(item.get("stock_kg") or 0) > 0
+        ]
+        return {"items": available_listed}
+
+    return {"items": [], "not_found": True}
 
 
 
