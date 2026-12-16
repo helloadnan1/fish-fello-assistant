@@ -18,3 +18,9 @@ node_modules/
 .checkpoints/
 .pytest_cache/
 .mypy_cache/
+
+# Local IDE, notebooks, and test scripts
+.vscode/settings.json
+notebooks/01_project_walkthrough.ipynb
+tests/test_customer_chat_flows.py
+test_db_connection.py
