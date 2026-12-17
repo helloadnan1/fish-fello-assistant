@@ -54,8 +54,10 @@ def _follow_up(question: str) -> bool:
 
 def _classify(question: str) -> str:
     text = question.casefold()
+    if re.search(r"\bff-(?:demo-)?\d+\b", text):
+        return "order_status"
     if any(word in text for word in ("order", "অর্ডার", "ordar")) and any(
-        word in text for word in ("status", "track", "where", "অবস্থা", "কোথায়", "kothay")
+        word in text for word in ("status", "track", "where", "অবস্থা", "কোথায়", "kothay", "accept", "reject")
     ):
         return "order_status"
     if any(word in text for word in (
@@ -132,7 +134,7 @@ def build_fish_fello_graph(*, checkpointer: Any, primary_model: Any, fallback_mo
             )
         requests = list(state.get("requested_tool_calls", []))
         if not requests and intent == "order_status":
-            match = re.search(r"FF-DEMO-\d+", clean_text, re.I)
+            match = re.search(r"FF-(?:DEMO-)?\d+", clean_text, re.I)
             if match:
                 requests = [ToolRequest(name="lookup_order_status", arguments={"order_id": match.group(0)}).model_dump()]
         if not requests and intent == "inventory":
@@ -227,7 +229,44 @@ def build_fish_fello_graph(*, checkpointer: Any, primary_model: Any, fallback_mo
                 "abstained": False,
             }
         elif state.get("retrieval"):
-            response = state["retrieval"]
+            retrieval = state["retrieval"]
+            if (
+                not retrieval.get("abstained")
+                and retrieval.get("citations")
+                and primary_model is not None
+            ):
+                context = "\n\n".join(
+                    c.get("quote", "") for c in retrieval["citations"] if c.get("quote")
+                )
+                try:
+                    llm_res = invoke_with_fallback(
+                        [
+                            SystemMessage(
+                                content=(
+                                    "You are Fish Fello's friendly customer assistant. Answer the customer's question "
+                                    "naturally and concisely using ONLY the approved context provided below. "
+                                    "Do NOT copy-paste the context verbatim; adapt your tone and wording to match "
+                                    "the customer's question and vibe (reply in warm, natural Bangla by default, or "
+                                    "Banglish/English if they clearly wrote in English). "
+                                    "Never invent prices, delivery areas, or guarantees not present in the context."
+                                )
+                            ),
+                            HumanMessage(
+                                content=f"Approved context:\n{context}\n\nCustomer question:\n{state['user_text']}"
+                            ),
+                        ],
+                        primary=primary_model,
+                        fallback=fallback_model,
+                    )
+                    generated = llm_res.content.strip() if isinstance(llm_res.content, str) else ""
+                    if generated:
+                        response = {**retrieval, "answer": generated}
+                    else:
+                        response = retrieval
+                except Exception:
+                    response = retrieval
+            else:
+                response = retrieval
         elif state.get("approval"):
             approved = state["approval"]["decision"] == "approve"
             response = {
@@ -275,11 +314,25 @@ def build_fish_fello_graph(*, checkpointer: Any, primary_model: Any, fallback_mo
                 else:
                     answer = "দুঃখিত, এই মাছটি বর্তমানে স্টকে নেই বা পাওয়া যাচ্ছে না। অন্য কোনো মাছের দাম জানতে চাইলে নাম বলুন।"
             elif status_tool:
-                order = status_tool["result"].get("order", {})
-                answer = (
-                    f"অর্ডার {order.get('order_id', '')}-এর অবস্থা: "
-                    f"{order.get('status', 'অজানা')}।"
-                )
+                status_result = status_tool["result"]
+                if not status_result.get("found", True):
+                    answer = (
+                        f"দুঃখিত, {status_result.get('order_id', '')} নম্বরের কোনো অর্ডার পাওয়া যায়নি। "
+                        "সঠিক অর্ডার নম্বর দিন (যেমন: FF-12)।"
+                    )
+                else:
+                    order = status_result.get("order", {})
+                    order_ref = order.get("order_id") or f"FF-{order.get('id', '')}"
+                    status_labels = {
+                        "pending_review": "স্টাফের পর্যালোচনার অপেক্ষায় আছে (এখনো নিশ্চিত নয়)",
+                        "approved": "গৃহীত হয়েছে — স্টাফ আপনার অর্ডারটি অনুমোদন করেছেন",
+                        "rejected": "বাতিল/অগ্রহণ করা হয়েছে",
+                    }
+                    raw_status = str(order.get("status", "অজানা"))
+                    status_text = status_labels.get(raw_status, raw_status)
+                    answer = f"অর্ডার {order_ref}-এর অবস্থা: {status_text}।"
+                    if order.get("staff_note"):
+                        answer += f"\nস্টাফ নোট: {order['staff_note']}"
             else:
                 answer = "তথ্য পাওয়া গেছে।"
             response = {

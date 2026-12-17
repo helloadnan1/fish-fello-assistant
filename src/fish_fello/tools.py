@@ -32,6 +32,7 @@ class RequestedItem(BaseModel):
 class PrepareOrderInput(BaseModel):
     items: list[RequestedItem] = Field(min_length=1)
     area: str = Field(min_length=1)
+    delivery_charge: float = Field(default=0.0, ge=0)
     customer_name: str = Field(min_length=1)
     customer_phone: str = Field(min_length=1)
     bkash_transaction_id: str = Field(min_length=1)
@@ -164,7 +165,7 @@ def lookup_order_status(order_id: str) -> dict[str, Any]:
     args = _validate(OrderStatusInput, {"order_id": order_id})
     numeric = args.order_id.upper().removeprefix("FF-").strip()
     if not numeric.isdigit():
-        raise ValueError(f"'{args.order_id}' is not a valid order reference.")
+        return {"found": False, "order_id": args.order_id}
     with get_cursor() as cur:
         cur.execute(
             "SELECT id, status, area, items, staff_note FROM orders WHERE id = %s",
@@ -172,8 +173,10 @@ def lookup_order_status(order_id: str) -> dict[str, Any]:
         )
         order = cur.fetchone()
     if order is None:
-        raise ValueError(f"Order 'FF-{numeric}' was not found.")
-    return {"order": dict(order)}
+        return {"found": False, "order_id": f"FF-{numeric}"}
+    order_dict = dict(order)
+    order_dict["order_id"] = f"FF-{order_dict['id']}"
+    return {"found": True, "order": order_dict}
 
 
 def prepare_order_request(
@@ -183,12 +186,14 @@ def prepare_order_request(
     customer_phone: str,
     bkash_transaction_id: str,
     customer_note: str = "",
+    delivery_charge: float = 0.0,
 ) -> dict[str, Any]:
     args = _validate(
         PrepareOrderInput,
         {
             "items": items,
             "area": area,
+            "delivery_charge": delivery_charge,
             "customer_name": customer_name,
             "customer_phone": customer_phone,
             "bkash_transaction_id": bkash_transaction_id,
@@ -213,6 +218,7 @@ def prepare_order_request(
         priced_items.append(
             {"fish_id": item.fish_id, "quantity_kg": item.quantity_kg, "price_per_kg": price}
         )
+    total_price += float(args.delivery_charge)
 
     with get_cursor(commit=True) as cur:
         cur.execute(
@@ -244,6 +250,7 @@ def prepare_order_request(
         "order_id": f"FF-{order_id}",
         "message": "Saved for staff review only; this is not a confirmed order.",
         "area": args.area,
+        "delivery_charge": float(args.delivery_charge),
         "items": priced_items,
         "total_price": total_price,
         "bkash_transaction_id": args.bkash_transaction_id,

@@ -7,6 +7,12 @@ function newConversationId() {
 
 const BD_PHONE_RE = /^01[3-9]\d{8}$/;
 
+const DELIVERY_ZONES = [
+  { id: "ctg_city", label: "চট্টগ্রাম শহরের ভেতরে — ৳১০০", charge: 100 },
+  { id: "ctg_district", label: "চট্টগ্রাম জেলার ভেতরে (শহরের বাইরে) — ৳১৫০", charge: 150 },
+  { id: "feni", label: "ফেনী — ৳২০০", charge: 200 },
+];
+
 const INPUT_CLS =
   "w-full border border-line rounded-[10px] px-3 py-2.5 text-[14px] bg-[#F6FAFB] text-ink font-sans focus:outline-none focus:border-accent";
 
@@ -21,8 +27,10 @@ export default function CustomerChat() {
   const [orderLines, setOrderLines] = useState([{ fishId: "", qty: 1 }]);
   const [fishList, setFishList] = useState([]);
   const [area, setArea] = useState("");
+  const [deliveryZone, setDeliveryZone] = useState("");
   const [note, setNote] = useState("");
   const [submittedSummary, setSubmittedSummary] = useState("");
+  const [submittedOrderId, setSubmittedOrderId] = useState("");
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [bkashTxnId, setBkashTxnId] = useState("");
@@ -49,11 +57,14 @@ export default function CustomerChat() {
     setOrderLines((lines) => lines.filter((_, i) => i !== index));
   }
 
-  const runningTotal = orderLines.reduce((sum, line) => {
+  const fishSubtotal = orderLines.reduce((sum, line) => {
     const fish = fishList.find((f) => f.id === line.fishId);
     if (!fish || !line.qty) return sum;
     return sum + fish.price_per_kg * Number(line.qty);
   }, 0);
+  const selectedZone = DELIVERY_ZONES.find((z) => z.id === deliveryZone);
+  const deliveryCharge = selectedZone ? selectedZone.charge : 0;
+  const runningTotal = fishSubtotal + deliveryCharge;
 
   async function handleSend() {
     const text = input.trim();
@@ -94,6 +105,14 @@ export default function CustomerChat() {
       alert("একই মাছ একাধিকবার বাছাই করা হয়েছে। প্রতিটি সারিতে ভিন্ন মাছ নির্বাচন করুন।");
       return;
     }
+    if (!deliveryZone) {
+      alert("ডেলিভারি এলাকা ও চার্জ বাছাই করুন।");
+      return;
+    }
+    if (!area.trim()) {
+      alert("ডেলিভারি ঠিকানা আবশ্যক।");
+      return;
+    }
     if (!bkashTxnId.trim()) {
       alert("বিকাশ ট্রানজেকশন নম্বর আবশ্যক।");
       return;
@@ -101,12 +120,13 @@ export default function CustomerChat() {
 
     setSending(true);
     try {
-      await sendChatMessage(conversationId, "একটি অর্ডার অনুরোধ পাঠাতে চাই।", [
+      const res = await sendChatMessage(conversationId, "একটি অর্ডার অনুরোধ পাঠাতে চাই।", [
         {
           name: "prepare_order_request",
           arguments: {
             items,
-            area,
+            area: area.trim(),
+            delivery_charge: deliveryCharge,
             customer_name: customerName.trim(),
             customer_phone: customerPhone.trim(),
             bkash_transaction_id: bkashTxnId.trim(),
@@ -114,6 +134,8 @@ export default function CustomerChat() {
           },
         },
       ]);
+      const orderId = res?.pending_review?.request?.order_id || "";
+      setSubmittedOrderId(orderId);
       const summary = items
         .map((it) => `${fishList.find((f) => f.id === it.fish_id)?.name_bn || it.fish_id} (${it.quantity_kg} কেজি)`)
         .join(", ");
@@ -286,8 +308,23 @@ export default function CustomerChat() {
             </div>
           </Field>
 
+          <Field label="ডেলিভারি চার্জ">
+            <select
+              className={INPUT_CLS}
+              value={deliveryZone}
+              onChange={(e) => setDeliveryZone(e.target.value)}
+            >
+              <option value="" disabled>ডেলিভারি এলাকা বাছাই করুন</option>
+              {DELIVERY_ZONES.map((z) => (
+                <option key={z.id} value={z.id}>
+                  {z.label}
+                </option>
+              ))}
+            </select>
+          </Field>
+
           <div className="flex items-center justify-between bg-header text-[#F6F1E7] rounded-xl px-4 py-3 text-[14.5px] font-semibold">
-            <span>মোট</span>
+            <span>{deliveryCharge > 0 ? `মোট (ডেলিভারি ৳${deliveryCharge} সহ)` : "মোট"}</span>
             <span className="text-[19px] font-bold">৳{runningTotal.toFixed(2)}</span>
           </div>
 
@@ -344,6 +381,15 @@ export default function CustomerChat() {
             ✓
           </div>
           <div className="font-semibold text-[16px] text-ink">অনুরোধ পাঠানো হয়েছে</div>
+          {submittedOrderId && (
+            <div className="w-full max-w-[300px] bg-[#E1EFF4] border border-line rounded-xl px-4 py-3 text-center">
+              <div className="text-[12.5px] text-muted">আপনার অর্ডার আইডি</div>
+              <div className="text-[20px] font-bold text-header tracking-wide mt-0.5">{submittedOrderId}</div>
+              <div className="text-[12px] text-ink mt-1 leading-[1.45]">
+                এই আইডিটি সংরক্ষণ করুন — পরে চ্যাটে এটি লিখে অর্ডার গৃহীত বা বাতিল হয়েছে কিনা জানতে পারবেন।
+              </div>
+            </div>
+          )}
           <div className="text-[13.5px] text-muted text-center leading-[1.6] max-w-[280px]">
             {submittedSummary} — স্টাফ এটি পর্যালোচনা করে মজুত ও ডেলিভারি নিশ্চিত করার পর আপনার সাথে যোগাযোগ করবেন। এটি এখনো নিশ্চিত অর্ডার নয়।
           </div>

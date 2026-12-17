@@ -147,27 +147,39 @@ def require_staff(x_staff_key: str = Header(...)) -> None:
 
 
 def _collect_pending_reviews(workflow) -> list[PendingReview]:
-    """Shared logic: scan checkpoints for conversations paused at staff_approval."""
-    checkpointer = getattr(workflow, "checkpointer", None)
-    if checkpointer is None:
-        raise HTTPException(status_code=503, detail="Review checkpoint storage is unavailable.")
-
-    conversation_ids: list[str] = []
-    seen_threads: set[str] = set()
-    for saved in checkpointer.list(None):
-        configurable = saved.config.get("configurable", {})
-        conversation_id = configurable.get("thread_id")
-        if not conversation_id or conversation_id in seen_threads:
-            continue
-        seen_threads.add(conversation_id)
-        conversation_ids.append(conversation_id)
+    """Read pending_review orders from PostgreSQL as the source of truth."""
+    with get_cursor() as cur:
+        cur.execute(
+            """
+            SELECT o.id, o.area, o.items, o.total_price, o.bkash_transaction_id, o.note,
+                   c.name AS customer_name, c.phone AS customer_phone
+            FROM orders o
+            LEFT JOIN customers c ON c.id = o.customer_id
+            WHERE o.status = 'pending_review'
+            ORDER BY o.created_at DESC, o.id DESC
+            """
+        )
+        rows = cur.fetchall()
 
     reviews: list[PendingReview] = []
-    for conversation_id in conversation_ids:
-        state = workflow.get_state({"configurable": {"thread_id": conversation_id}})
-        pending = state.values.get("pending_request")
-        if pending and "staff_approval" in state.next:
-            reviews.append(PendingReview(conversation_id=conversation_id, request=pending))
+    for row in rows:
+        order_ref = f"FF-{row['id']}"
+        reviews.append(
+            PendingReview(
+                conversation_id=order_ref,
+                request={
+                    "order_id": order_ref,
+                    "status": "pending_review",
+                    "area": row["area"] or "",
+                    "items": row["items"] or [],
+                    "total_price": float(row["total_price"] or 0),
+                    "bkash_transaction_id": row["bkash_transaction_id"] or "",
+                    "customer_note": row["note"] or "",
+                    "customer_name": row["customer_name"] or "",
+                    "customer_phone": row["customer_phone"] or "",
+                },
+            )
+        )
     return reviews
 
 
@@ -258,9 +270,36 @@ def staff_review(
     request: Request,
     _: None = Depends(require_staff),
 ) -> StaffDecisionResponse:
-    """Resume an interrupted conversation with a staff approve/reject choice."""
+    """Approve or reject a pending order review."""
     if not conversation_id.strip() or len(conversation_id) > 128:
         raise HTTPException(status_code=422, detail="conversation_id must be 1–128 characters.")
+
+    if conversation_id.upper().startswith("FF-"):
+        numeric = conversation_id.upper().removeprefix("FF-").strip()
+        if not numeric.isdigit():
+            raise HTTPException(status_code=422, detail="Invalid order reference.")
+        with get_cursor() as cur:
+            cur.execute(
+                "SELECT id, items, status FROM orders WHERE id = %s",
+                (int(numeric),),
+            )
+            row = cur.fetchone()
+        if row is None or row["status"] != "pending_review":
+            raise HTTPException(status_code=409, detail="This order is not pending staff review.")
+        order_id = f"FF-{row['id']}"
+        _apply_staff_decision(order_id, payload.decision, payload.staff_note, {"items": row["items"] or []})
+        answer = (
+            f"অর্ডার {order_id} অনুমোদন করা হয়েছে।"
+            if payload.decision == "approve"
+            else f"অর্ডার {order_id} বাতিল করা হয়েছে।"
+        )
+        return StaffDecisionResponse(
+            conversation_id=order_id,
+            status="completed",
+            answer=answer,
+            decision=payload.decision,
+        )
+
     workflow = _workflow(request)
     config = {"configurable": {"thread_id": conversation_id}}
     snapshot = workflow.get_state(config)

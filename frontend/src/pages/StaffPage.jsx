@@ -70,6 +70,7 @@ export default function StaffPage() {
     const poll = setInterval(async () => {
       try {
         setCount((await fetchNotificationCount()).pending_reviews);
+        await loadReviews();
       } catch {
         // ignore transient poll errors
       }
