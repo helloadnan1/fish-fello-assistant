@@ -3,18 +3,13 @@
 from __future__ import annotations
 
 import re
-import os
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Literal, TypedDict
 
-# Checkpoint state only contains demo-safe values. Restrict msgpack decoding
-# as an additional safeguard if the local SQLite file is ever untrusted.
-os.environ.setdefault("LANGGRAPH_STRICT_MSGPACK", "true")
-
 from langchain_core.messages import HumanMessage, SystemMessage
 from langgraph.graph import END, START, StateGraph
-from langgraph.checkpoint.sqlite import SqliteSaver
+from langgraph.checkpoint.postgres import PostgresSaver
 from langgraph.types import interrupt
 
 from fish_fello.guardrails import (
@@ -25,14 +20,17 @@ from fish_fello.guardrails import (
 from fish_fello.models import invoke_with_fallback
 from fish_fello.retrieval import answer_from_retrieval
 from fish_fello.schemas import AssistantReply, ToolRequest
-from fish_fello.config import PROJECT_ROOT
+from fish_fello.config import DATABASE_URL
 
 
 class FishFelloState(TypedDict, total=False):
     user_text: str
     conversation_history: str
+    conversation_context: list[dict[str, Any]]
     intent: str
     greeting_only: bool
+    needs_context_clarification: bool
+    turn_language: str
     standalone_question: str
     tool_requests: list[dict[str, Any]]
     requested_tool_calls: list[dict[str, Any]]
@@ -41,15 +39,65 @@ class FishFelloState(TypedDict, total=False):
     pending_request: dict[str, Any]
     approval: dict[str, Any]
     response: dict[str, Any]
-    last_user_text: str
-    last_answer: str
-    last_intent: str
 
 
 def _follow_up(question: str) -> bool:
-    words = question.casefold().split()
-    cues = {"it", "that", "those", "they", "them", "what", "about", "also", "there", "and"}
+    words = re.sub(r"[^\w\u0980-\u09FF]+", " ", question.casefold()).split()
+    cues = {
+        "it", "that", "those", "they", "them", "what", "about", "also", "there", "and",
+        "eta", "etar", "oita", "oitar", "egula", "ar", "tahole", "এটা", "এটার", "ওটা",
+        "ওটার", "সেটা", "সেটার", "আর", "তাহলে", "ওগুলো",
+    }
     return len(words) <= 7 and bool(set(words) & cues)
+
+
+def _policy_topic(question: str) -> str:
+    text = question.casefold()
+    topics = (
+        ("delivery", ("delivery", "ডেলিভারি", "charge", "চার্জ", "ফেনী", "মিরসরাই")),
+        ("freshness", ("fresh", "তাজা", "সতেজ", "taja", "taza")),
+        ("ordering", ("order", "অর্ডার", "কিনতে", "পাঠান")),
+    )
+    for topic, cues in topics:
+        if any(cue in text for cue in cues):
+            return topic
+    return "general_policy"
+
+
+def _language_preference(question: str) -> str:
+    if re.search(r"[\u0980-\u09FF]", question):
+        return "Bangla"
+    banglish_cues = {
+        "ache", "ase", "koto", "dam", "daam", "mach", "machh", "taja", "taza", "bhai", "apu",
+        "kemon", "nibo", "lagbe",
+    }
+    if set(re.findall(r"[a-z]+", question.casefold())) & banglish_cues:
+        return "Banglish"
+    return "English"
+
+
+def _format_conversation_context(context: list[dict[str, Any]]) -> str:
+    lines = []
+    language = _preferred_language(context)
+    if language != "not set":
+        lines.append(f"Customer's usual language: {language}")
+    for turn in context[-4:]:
+        intent = turn.get("intent", "")
+        if intent == "policy":
+            lines.append(f"Previous topic: {turn.get('topic', 'general_policy')}")
+        elif intent == "inventory":
+            fish_ids = turn.get("fish_ids", [])
+            if fish_ids:
+                lines.append(f"Previously discussed fish IDs: {', '.join(fish_ids)}")
+    return "\n".join(lines)
+
+
+def _preferred_language(context: list[dict[str, Any]]) -> str:
+    for turn in reversed(context):
+        language = turn.get("language")
+        if language:
+            return str(language)
+    return "not set"
 
 
 def _classify(question: str) -> str:
@@ -89,49 +137,157 @@ def _classify(question: str) -> str:
 
 
 def _is_greeting_only(question: str) -> bool:
-    """Match a short greeting in Bangla, English, or Banglish."""
+    """Match a short greeting with an optional addressee, without swallowing questions."""
     normalized = re.sub(r"[^\w\u0980-\u09FF]+", " ", question.casefold()).strip()
     words = normalized.split()
-    if not words or len(words) > 5:
+    if not words or len(words) > 7:
         return False
+
+    greeting_prefixes = (
+        ("assalamu", "alaikum"),
+        ("assalaamu", "alaikum"),
+        ("assalamualaikum",),
+        ("assalaamualaikum",),
+        ("as", "salamu", "alaikum"),
+        ("as", "salaamu", "alaikum"),
+        ("as", "salamu", "alaykum"),
+        ("as", "salaamu", "alaykum"),
+        ("salam", "alaikum"),
+        ("salaam", "alaikum"),
+        ("সালাম", "আলাইকুম"),
+        ("আসসালামু", "আলাইকুম"),
+        ("আসসালামুয়ালাইকুম",),
+        ("আসসালামু",),
+        ("নমস্কার",),
+        ("good", "morning"),
+        ("good", "afternoon"),
+        ("good", "evening"),
+        ("hi",),
+        ("hello",),
+        ("hey",),
+        ("helo",),
+        ("hii",),
+        ("hlw",),
+        ("হাই",),
+        ("হ্যালো",),
+        ("salam",),
+        ("salaam",),
+        ("assalamualaikum",),
+        ("assalaamualaikum",),
+        ("assalamu",),
+        ("assalaamu",),
+        ("alaikum",),
+        ("আসসালামু",),
+    )
+    prefix_length = next(
+        (
+            len(prefix)
+            for prefix in sorted(greeting_prefixes, key=len, reverse=True)
+            if tuple(words[: len(prefix)]) == prefix
+        ),
+        0,
+    )
+    if not prefix_length:
+        return False
+
     greeting_words = {
         "hi", "hello", "hey", "helo", "hii", "hlw", "good", "morning", "afternoon", "evening",
         "হাই", "হ্যালো", "আসসালামু", "আসসালামুয়ালাইকুম", "আলাইকুম", "সালাম", "নমস্কার",
-        "কেমন", "আছেন", "salam", "assalamu", "alaikum", "assalamualaikum", "kemon", "achen",
+        "কেমন", "আছেন", "salam", "salaam", "assalamu", "assalaamu", "alaikum",
+        "assalamualaikum", "assalaamualaikum", "salamu", "alaykum", "kemon", "achen",
         "kmn", "ji", "জি",
     }
     address_words = {"vai", "bhai", "ভাই", "apu", "আপু", "bro", "dost", "bai", "there", "sir", "madam"}
-    has_greeting = any(word in greeting_words for word in words)
-    all_recognized = all(word in greeting_words | address_words for word in words)
-    return has_greeting and all_recognized
+    suffix = words[prefix_length:]
+    if all(word in greeting_words | address_words for word in suffix):
+        return True
+
+    if _classify(question) != "chitchat":
+        return False
+
+    question_words = {
+        "what", "who", "where", "when", "why", "which", "how", "is", "are", "can",
+        "price", "cost", "order", "fish", "stock", "দাম", "কত", "কি", "কী", "কোথায়",
+        "ache", "ase", "koto", "dam", "daam",
+    }
+    if any(word in question_words for word in suffix):
+        return False
+
+    name_words = [word for word in suffix if word not in greeting_words | address_words]
+    return len(name_words) <= 2 and all(
+        re.fullmatch(r"[a-z\u0980-\u09ff]+", word) for word in name_words
+    )
 
 
 def _is_salam_greeting(question: str) -> bool:
-    text = question.casefold()
-    return any(word in text for word in ("salam", "assalamu", "alaikum", "সালাম", "আসসালামু"))
+    normalized = re.sub(r"[^\w\u0980-\u09FF]+", " ", question.casefold()).strip()
+    words = normalized.split()
+    salam_prefixes = (
+        ("assalamu",),
+        ("assalaamu",),
+        ("assalamualaikum",),
+        ("assalaamualaikum",),
+        ("as", "salamu"),
+        ("as", "salaamu"),
+        ("salam",),
+        ("salaam",),
+        ("alaikum",),
+        ("সালাম",),
+        ("আসসালামু",),
+        ("আসসালামুয়ালাইকুম",),
+        ("আলাইকুম",),
+    )
+    return any(tuple(words[: len(prefix)]) == prefix for prefix in salam_prefixes)
 
 
 def build_fish_fello_graph(*, checkpointer: Any, primary_model: Any, fallback_model: Any):
     """Build the workflow with a caller-supplied persistent checkpointer.
 
-    The checkpointer is deliberately passed in so its SQLite connection can
+    The checkpointer is deliberately passed in so its Postgres connection can
     stay open for the lifetime of the compiled graph.
     """
 
     def classify(state: FishFelloState) -> dict[str, Any]:
         clean_text = validate_customer_input(state["user_text"])
+        turn_language = _language_preference(clean_text)
         greeting_only = _is_greeting_only(clean_text)
         intent = "greeting" if greeting_only else _classify(clean_text)
-        if greeting_only and state.get("last_intent"):
-            intent = state["last_intent"]
-        if state.get("last_intent") == "policy" and _follow_up(clean_text):
-            intent = "policy" if not greeting_only else state["last_intent"]
-        history = state.get("conversation_history", "")
-        if not history and state.get("last_user_text"):
-            history = (
-                f"Customer: {state['last_user_text']}\n"
-                f"Assistant: {state.get('last_answer', '')}"
-            )
+        context = list(state.get("conversation_context", []))
+        latest_context = context[-1] if context else {}
+        follow_up = _follow_up(clean_text)
+        if greeting_only and latest_context:
+            intent = latest_context.get("intent", "greeting")
+        if follow_up and latest_context:
+            previous_intent = latest_context.get("intent")
+            if intent == "chitchat" and previous_intent in {"policy", "inventory"}:
+                intent = previous_intent
+            elif intent == "inventory" and previous_intent == "inventory":
+                mentioned_fish = any(
+                    word in clean_text.casefold()
+                    for word in ("ilish", "elish", "hilsa", "rui", "rohu", "katla", "পাঙ্গাস", "ইলিশ", "রুই")
+                )
+                fish_ids = latest_context.get("fish_ids", [])
+                if not mentioned_fish and len(fish_ids) == 1:
+                    clean_text = fish_ids[0]
+                elif not mentioned_fish and len(fish_ids) > 1:
+                    return {
+                        "user_text": validate_customer_input(state["user_text"]),
+                        "intent": intent,
+                        "greeting_only": greeting_only,
+                        "turn_language": turn_language,
+                        "conversation_history": _format_conversation_context(context),
+                        "conversation_context": context,
+                        "needs_context_clarification": True,
+                        "tool_requests": [],
+                        "requested_tool_calls": [],
+                        "tool_results": [],
+                        "standalone_question": "",
+                        "pending_request": {},
+                        "approval": {},
+                        "retrieval": {},
+                        "response": {},
+                    }
+        history = _format_conversation_context(context)
         requests = list(state.get("requested_tool_calls", []))
         if not requests and intent == "order_status":
             match = re.search(r"FF-(?:DEMO-)?\d+", clean_text, re.I)
@@ -143,7 +299,10 @@ def build_fish_fello_graph(*, checkpointer: Any, primary_model: Any, fallback_mo
             "user_text": clean_text,
             "intent": intent,
             "greeting_only": greeting_only,
+            "needs_context_clarification": False,
+            "turn_language": turn_language,
             "conversation_history": history,
+            "conversation_context": context,
             "tool_requests": requests,
             "requested_tool_calls": [],
             "standalone_question": "",
@@ -158,6 +317,8 @@ def build_fish_fello_graph(*, checkpointer: Any, primary_model: Any, fallback_mo
         state: FishFelloState,
     ) -> Literal["rewrite_follow_up", "run_tools", "retrieve", "draft_response"]:
         if state.get("greeting_only"):
+            return "draft_response"
+        if state.get("needs_context_clarification"):
             return "draft_response"
         if state["intent"] == "policy":
             return (
@@ -228,6 +389,12 @@ def build_fish_fello_graph(*, checkpointer: Any, primary_model: Any, fallback_mo
                 "citations": [],
                 "abstained": False,
             }
+        elif state.get("needs_context_clarification"):
+            response = {
+                "answer": "কোন মাছটির কথা বলছেন? মাছের নামটি বললে আমি দাম বা প্রাপ্যতা দেখে জানাতে পারি।",
+                "citations": [],
+                "abstained": False,
+            }
         elif state.get("retrieval"):
             retrieval = state["retrieval"]
             if (
@@ -243,16 +410,22 @@ def build_fish_fello_graph(*, checkpointer: Any, primary_model: Any, fallback_mo
                         [
                             SystemMessage(
                                 content=(
-                                    "You are Fish Fello's friendly customer assistant. Answer the customer's question "
-                                    "naturally and concisely using ONLY the approved context provided below. "
-                                    "Do NOT copy-paste the context verbatim; adapt your tone and wording to match "
-                                    "the customer's question and vibe (reply in warm, natural Bangla by default, or "
-                                    "Banglish/English if they clearly wrote in English). "
-                                    "Never invent prices, delivery areas, or guarantees not present in the context."
+                                    "You are Fish Fello's friendly customer assistant. Sound warm, attentive, and "
+                                    "natural, like a helpful local shop colleague. Answer concisely using ONLY the "
+                                    "approved context below. Use recent context only to resolve a follow-up; do not "
+                                    "guess what the customer means when it is ambiguous. Reply in the customer's "
+                                    "current language, or use their saved language preference when the current "
+                                    "message is too short to tell (Bangla by default). Never "
+                                    "invent prices, delivery areas, or guarantees."
                                 )
                             ),
                             HumanMessage(
-                                content=f"Approved context:\n{context}\n\nCustomer question:\n{state['user_text']}"
+                                content=(
+                                    f"Recent conversation context (non-sensitive):\n"
+                                    f"{_format_conversation_context(state.get('conversation_context', [])) or 'None'}\n\n"
+                                    f"Approved context:\n{context}\n\n"
+                                    f"Customer question:\n{state['user_text']}"
+                                )
                             ),
                         ],
                         primary=primary_model,
@@ -353,12 +526,7 @@ def build_fish_fello_graph(*, checkpointer: Any, primary_model: Any, fallback_mo
                 answer = "আমি মাছের তালিকা, দাম ও অর্ডার সম্পর্কে সাহায্য করতে পারি। মাছের নাম বলুন অথবা অর্ডার করতে বাটনে চাপুন।"
             response = {"answer": answer, "citations": [], "abstained": False}
 
-        return {
-            "response": response,
-            "last_user_text": state["user_text"],
-            "last_answer": str(response.get("answer", "")),
-            "last_intent": state["intent"],
-        }
+        return {"response": response}
 
     def validate_response(state: FishFelloState) -> dict[str, Any]:
         response = state["response"]
@@ -377,7 +545,31 @@ def build_fish_fello_graph(*, checkpointer: Any, primary_model: Any, fallback_mo
             "answer": checked.customer_facing_text,
             "escalation": checked.escalation.model_dump(),
         }
-        return {"response": validated, "last_answer": checked.customer_facing_text}
+        context = list(state.get("conversation_context", []))
+        if (
+            not state.get("greeting_only")
+            and not state.get("needs_context_clarification")
+            and state["intent"] in {"policy", "inventory", "chitchat"}
+        ):
+            turn: dict[str, Any] = {
+                "intent": state["intent"],
+                "language": state.get("turn_language", "Bangla"),
+            }
+            if state["intent"] == "policy":
+                turn["topic"] = _policy_topic(state["user_text"])
+            elif state["intent"] == "inventory":
+                turn["fish_ids"] = [
+                    str(item.get("id"))
+                    for result in state.get("tool_results", [])
+                    if result.get("name") == "check_inventory"
+                    for item in result.get("result", {}).get("items", [])
+                    if item.get("id")
+                ]
+            context.append(turn)
+        return {
+            "response": validated,
+            "conversation_context": context[-6:],
+        }
 
     workflow = StateGraph(FishFelloState)
     workflow.add_node("classify", classify)
@@ -405,14 +597,16 @@ def open_persistent_fish_fello_graph(
     primary_model: Any,
     fallback_model: Any,
 ):
-    """Open a local SQLite-backed graph that can resume after a restart.
+    """Open a Postgres-backed graph so conversation state survives redeploys.
 
-    Keep the `with` block open while using the graph. The database contains
-    checkpointed conversation state, so this project must use fictional data.
+    Uses the same Supabase Postgres database as the rest of the app
+    (DATABASE_URL), instead of a local SQLite file, so staff-review
+    checkpoints are not lost when the backend process restarts or the
+    host's filesystem resets. `database_path` is kept for backward
+    compatibility with callers but is no longer used.
     """
-    path = Path(database_path) if database_path else PROJECT_ROOT / ".checkpoints" / "fish_fello.sqlite"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with SqliteSaver.from_conn_string(str(path)) as checkpointer:
+    with PostgresSaver.from_conn_string(DATABASE_URL) as checkpointer:
+        checkpointer.setup()  # idempotent: only creates tables if missing
         yield build_fish_fello_graph(
             checkpointer=checkpointer,
             primary_model=primary_model,

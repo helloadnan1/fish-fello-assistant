@@ -1,8 +1,70 @@
 import { useEffect, useRef, useState } from "react";
 import { sendChatMessage, fetchInventory } from "../lib/api.js";
 
+const CONVERSATION_STORAGE_KEY = "fishFelloConversationId";
+const CONVERSATION_CONTEXT_STORAGE_KEY = "fishFelloConversationContext";
+const CHAT_MEMORY_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+const MEMORY_INTENTS = ["policy", "inventory", "chitchat"];
+const MEMORY_LANGUAGES = ["Bangla", "Banglish", "English"];
+const MEMORY_TOPICS = ["delivery", "freshness", "ordering", "general_policy"];
+
 function newConversationId() {
-  return "web-" + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+  const randomId = globalThis.crypto?.randomUUID?.() || "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (char) => {
+    const random = Math.random() * 16 | 0;
+    return (char === "x" ? random : (random & 0x3 | 0x8)).toString(16);
+  });
+  return `web-${Date.now()}-${randomId}`;
+}
+
+function conversationCreatedAt(conversationId) {
+  const timestamp = conversationId.match(/^web-(\d{13})-[0-9a-f-]{36}$/i)?.[1];
+  return timestamp ? Number(timestamp) : null;
+}
+
+function isConversationExpired(conversationId) {
+  const createdAt = conversationCreatedAt(conversationId);
+  return createdAt === null || Date.now() - createdAt >= CHAT_MEMORY_RETENTION_MS;
+}
+
+function getOrCreateConversationId() {
+  const savedId = localStorage.getItem(CONVERSATION_STORAGE_KEY);
+  if (savedId && !isConversationExpired(savedId)) {
+    return savedId;
+  }
+
+  localStorage.removeItem(CONVERSATION_CONTEXT_STORAGE_KEY);
+  const conversationId = newConversationId();
+  localStorage.setItem(CONVERSATION_STORAGE_KEY, conversationId);
+  return conversationId;
+}
+
+function sanitizeConversationContext(context) {
+  if (!Array.isArray(context)) return [];
+  return context
+    .filter((turn) => (
+      turn &&
+      MEMORY_INTENTS.includes(turn.intent) &&
+      MEMORY_LANGUAGES.includes(turn.language) &&
+      (!turn.topic || MEMORY_TOPICS.includes(turn.topic)) &&
+      Array.isArray(turn.fish_ids) &&
+      turn.fish_ids.length <= 6 &&
+      turn.fish_ids.every((id) => typeof id === "string" && /^[a-z0-9_-]{1,64}$/i.test(id))
+    ))
+    .slice(-6)
+    .map((turn) => ({
+      intent: turn.intent,
+      language: turn.language,
+      ...(turn.topic ? { topic: turn.topic } : {}),
+      fish_ids: turn.fish_ids,
+    }));
+}
+
+function getSavedConversationContext(conversationId) {
+  const saved = localStorage.getItem(CONVERSATION_CONTEXT_STORAGE_KEY);
+  if (!saved) return [];
+  const parsed = JSON.parse(saved);
+  if (!parsed || parsed.conversationId !== conversationId) return [];
+  return sanitizeConversationContext(parsed.context);
 }
 
 const BD_PHONE_RE = /^01[3-9]\d{8}$/;
@@ -17,7 +79,8 @@ const INPUT_CLS =
   "w-full border border-line rounded-[10px] px-3 py-2.5 text-[14px] bg-[#F6FAFB] text-ink font-sans focus:outline-none focus:border-accent";
 
 export default function CustomerChat() {
-  const [conversationId] = useState(newConversationId);
+  const [conversationId, setConversationId] = useState(getOrCreateConversationId);
+  const [conversationContext, setConversationContext] = useState(() => getSavedConversationContext(conversationId));
   const [view, setView] = useState("chat"); // chat | order | submitted
   const [messages, setMessages] = useState([
     { from: "bot", text: "হ্যালো! কীভাবে সাহায্য করতে পারি? মাছ, দাম বা অর্ডার সম্পর্কে জিজ্ঞাসা করুন।" },
@@ -69,12 +132,29 @@ export default function CustomerChat() {
   async function handleSend() {
     const text = input.trim();
     if (!text || sending) return;
+    let activeConversationId = conversationId;
+    let activeContext = conversationContext;
+    if (isConversationExpired(conversationId)) {
+      activeConversationId = newConversationId();
+      activeContext = [];
+      resetChat(activeConversationId);
+    }
     setMessages((m) => [...m, { from: "me", text }]);
     setInput("");
     setSending(true);
     try {
-      const res = await sendChatMessage(conversationId, text);
+      const res = await sendChatMessage(activeConversationId, text, [], activeContext);
+      const nextContext = sanitizeConversationContext(res.conversation_context || activeContext);
       setMessages((m) => [...m, { from: "bot", text: res.answer, images: res.images || [] }]);
+      setConversationContext(nextContext);
+      try {
+        localStorage.setItem(
+          CONVERSATION_CONTEXT_STORAGE_KEY,
+          JSON.stringify({ conversationId: activeConversationId, context: nextContext }),
+        );
+      } catch (error) {
+        console.error("Could not save chat context in this browser.", error);
+      }
     } catch (err) {
       const fallback = "দুঃখিত, এখন উত্তর দেওয়া যাচ্ছে না। আবার চেষ্টা করুন।";
       const msg = err?.message && !err.message.startsWith("Request failed") ? err.message : fallback;
@@ -82,6 +162,34 @@ export default function CustomerChat() {
     } finally {
       setSending(false);
     }
+  }
+
+  function resetChat(nextConversationId) {
+    try {
+      localStorage.setItem(CONVERSATION_STORAGE_KEY, nextConversationId);
+      localStorage.setItem(
+        CONVERSATION_CONTEXT_STORAGE_KEY,
+        JSON.stringify({ conversationId: nextConversationId, context: [] }),
+      );
+    } catch (error) {
+      console.error("Could not reset chat context in this browser.", error);
+    }
+    setConversationId(nextConversationId);
+    setConversationContext([]);
+    setMessages([
+      { from: "bot", text: "হ্যালো! কীভাবে সাহায্য করতে পারি? মাছ, দাম বা অর্ডার সম্পর্কে জিজ্ঞাসা করুন।" },
+    ]);
+    setInput("");
+    setOrderLines([{ fishId: "", qty: 1 }]);
+    setArea("");
+    setDeliveryZone("");
+    setNote("");
+    setCustomerName("");
+    setCustomerPhone("");
+    setBkashTxnId("");
+    setSubmittedSummary("");
+    setSubmittedOrderId("");
+    setView("chat");
   }
 
   async function handleSubmitOrder() {
@@ -133,7 +241,7 @@ export default function CustomerChat() {
             customer_note: note,
           },
         },
-      ]);
+      ], conversationContext);
       const orderId = res?.pending_review?.request?.order_id || "";
       setSubmittedOrderId(orderId);
       const summary = items

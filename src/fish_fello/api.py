@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+import re
+import time
 from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException, Request, Depends, Header, UploadFile, File, Form
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from langgraph.types import Command
 
 from fish_fello.graph import open_persistent_fish_fello_graph
@@ -26,13 +28,35 @@ from fish_fello.storage import replace_fish_images, get_images_for_all_fish
 
 
 MAX_IMAGE_BYTES = 5 * 1024 * 1024  # 5MB per file
+CHAT_MEMORY_RETENTION_SECONDS = 30 * 24 * 60 * 60
+CHAT_MEMORY_CLEANUP_INTERVAL_SECONDS = 24 * 60 * 60
+_CHAT_THREAD_ID = re.compile(
+    r"^web-(\d{13})-[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$",
+    re.IGNORECASE,
+)
 
+
+class ConversationContextTurn(BaseModel):
+    intent: Literal["policy", "inventory", "chitchat"]
+    language: Literal["Bangla", "Banglish", "English"]
+    topic: Literal["delivery", "freshness", "ordering", "general_policy"] | None = None
+    fish_ids: list[str] = Field(default_factory=list, max_length=6)
+
+    @field_validator("fish_ids")
+    @classmethod
+    def fish_ids_are_safe(cls, fish_ids: list[str]) -> list[str]:
+        if any(not re.fullmatch(r"[a-z0-9_-]{1,64}", fish_id, re.IGNORECASE) for fish_id in fish_ids):
+            raise ValueError("Conversation context contains an invalid fish ID.")
+        return fish_ids
+
+    model_config = {"extra": "forbid"}
 
 
 class ChatRequest(BaseModel):
     conversation_id: str = Field(min_length=1, max_length=128)
     message: str = Field(min_length=1, max_length=2000)
     tool_requests: list[ToolRequest] = Field(default_factory=list)
+    conversation_context: list[ConversationContextTurn] = Field(default_factory=list, max_length=6)
 
     model_config = {"extra": "forbid"}
 
@@ -46,6 +70,7 @@ class ChatResponse(BaseModel):
     pending_review: dict[str, Any] | None = None
     tool_results: list[dict[str, Any]] = Field(default_factory=list)
     images: list[dict[str, str]] = Field(default_factory=list)
+    conversation_context: list[ConversationContextTurn] = Field(default_factory=list, max_length=6)
 
 
 class StaffDecisionRequest(BaseModel):
@@ -123,6 +148,8 @@ async def lifespan(app: FastAPI):
         fallback_model=fallback,
     ) as workflow:
         app.state.workflow = workflow
+        _delete_expired_chat_threads(workflow, time.time())
+        app.state.last_chat_memory_cleanup = time.time()
         yield
 
 
@@ -139,6 +166,31 @@ def _workflow(request: Request):
     if workflow is None:
         raise HTTPException(status_code=503, detail="The demo workflow is not ready.")
     return workflow
+
+
+def _delete_expired_chat_threads(workflow, now: float) -> None:
+    checkpointer = workflow.checkpointer
+    expired_ids: set[str] = set()
+    for checkpoint in checkpointer.list(None):
+        thread_id = checkpoint.config.get("configurable", {}).get("thread_id", "")
+        match = _CHAT_THREAD_ID.fullmatch(thread_id)
+        if match and int(match.group(1)) / 1000 < now - CHAT_MEMORY_RETENTION_SECONDS:
+            expired_ids.add(thread_id)
+    for thread_id in expired_ids:
+        checkpointer.delete_thread(thread_id)
+
+
+def _delete_customer_chat_checkpoint(workflow, conversation_id: str) -> None:
+    if _CHAT_THREAD_ID.fullmatch(conversation_id):
+        workflow.checkpointer.delete_thread(conversation_id)
+
+
+def _maybe_delete_expired_chat_threads(request: Request, workflow) -> None:
+    now = time.time()
+    last_cleanup = getattr(request.app.state, "last_chat_memory_cleanup", 0)
+    if now - last_cleanup >= CHAT_MEMORY_CLEANUP_INTERVAL_SECONDS:
+        _delete_expired_chat_threads(workflow, now)
+        request.app.state.last_chat_memory_cleanup = now
 
 
 def require_staff(x_staff_key: str = Header(...)) -> None:
@@ -223,16 +275,28 @@ def staff_stock_list(_: None = Depends(require_staff)) -> list[StaffStockItem]:
 def chat(payload: ChatRequest, request: Request) -> ChatResponse:
     """Run one chat turn or return the staff-review interrupt payload."""
     try:
+        workflow = _workflow(request)
+        _maybe_delete_expired_chat_threads(request, workflow)
+        match = _CHAT_THREAD_ID.fullmatch(payload.conversation_id)
+        if match and int(match.group(1)) / 1000 < time.time() - CHAT_MEMORY_RETENTION_SECONDS:
+            workflow.checkpointer.delete_thread(payload.conversation_id)
+            raise HTTPException(status_code=410, detail="This chat has expired. Start a new chat to continue.")
         client_host = request.client.host if request.client else payload.conversation_id
         check_rate_limit(client_host)
         message = redact_personal_data(validate_customer_input(payload.message))
-        result = _workflow(request).invoke(
-            {
-                "user_text": message,
-                "requested_tool_calls": [tool.model_dump() for tool in payload.tool_requests],
-            },
-            {"configurable": {"thread_id": payload.conversation_id}},
-        )
+        try:
+            result = workflow.invoke(
+                {
+                    "user_text": message,
+                    "requested_tool_calls": [tool.model_dump() for tool in payload.tool_requests],
+                    "conversation_context": [
+                        turn.model_dump(exclude_none=True) for turn in payload.conversation_context
+                    ],
+                },
+                {"configurable": {"thread_id": payload.conversation_id}},
+            )
+        finally:
+            _delete_customer_chat_checkpoint(workflow, payload.conversation_id)
     except RateLimitExceeded as exc:
         raise HTTPException(status_code=429, detail=str(exc)) from exc
     except ValueError as exc:
@@ -249,6 +313,10 @@ def chat(payload: ChatRequest, request: Request) -> ChatResponse:
             status="needs_staff_review",
             answer="This request is waiting for staff review. It is not a confirmed order.",
             pending_review=pending,
+            conversation_context=[
+                ConversationContextTurn.model_validate(turn)
+                for turn in result.get("conversation_context", payload.conversation_context)
+            ],
         )
 
     response = result.get("response", {})
@@ -260,6 +328,10 @@ def chat(payload: ChatRequest, request: Request) -> ChatResponse:
         abstained=bool(response.get("abstained", False)),
         tool_results=response.get("tool_results", []),
         images=response.get("images", []),
+        conversation_context=[
+            ConversationContextTurn.model_validate(turn)
+            for turn in result.get("conversation_context", payload.conversation_context)
+        ],
     )
 
 

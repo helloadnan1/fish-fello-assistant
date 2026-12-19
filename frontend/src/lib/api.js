@@ -25,10 +25,15 @@ async function request(path, { method = "GET", body, staff = false } = {}) {
   return res.json();
 }
 
-export function sendChatMessage(conversationId, message, toolRequests = []) {
+export function sendChatMessage(conversationId, message, toolRequests = [], conversationContext = []) {
   return request("/chat", {
     method: "POST",
-    body: { conversation_id: conversationId, message, tool_requests: toolRequests },
+    body: {
+      conversation_id: conversationId,
+      message,
+      tool_requests: toolRequests,
+      conversation_context: conversationContext,
+    },
   });
 }
 

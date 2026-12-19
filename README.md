@@ -21,9 +21,13 @@
 - **Multilingual Chat**: Understands Bangla, English and Banglish greetings, fish queries, freshness questions and delivery inquiries.
 - **Live Price & Photo Replies**: Shows bold fish name and per-kg price for available fish along with full-width catch photos and a tap-to-zoom lightbox modal; clearly informs customers when a fish is out of stock or unavailable.
 - **Grounded Knowledge Answers**: Uses retrieved approved policy documents to generate natural and conversational replies.
+- **Contextual Chat Memory**: Resolves short follow-up questions using a small, structured context scoped to the current conversation, without saving a browser-side transcript.
+- **Internal Memory Management**: Conversation context and retention are managed by application code; no memory controls are shown in the customer chat.
 - **Guided Order Form**: Includes dynamic fish selection, quantity calculation, area-based delivery charge dropdown, bKash payment instructions and a separate bKash transaction ID field.
 - **Order ID & Status Lookup**: Displays a unique Order ID (`FF-<id>`) upon submission so customers can check whether their order is pending, approved or rejected directly in chat.
 - **Spam & Rate-Limit Protection**: Typing indicator during generation and per-minute rate limiting to protect API usage.
+
+Conversation context is isolated by a random browser conversation ID. The browser stores only that ID and allow-listed context labels (language, topic, and fish IDs), not the message transcript. Each chat turn's temporary graph checkpoint is deleted after the response, and the remaining context lifecycle is enforced internally.
 
 ### Staff Dashboard
 - **Pending Order Reviews**: Real-time polling of `pending_review` orders from PostgreSQL with item breakdown, total price, bKash transaction ID and one-click **Approve** / **Reject** actions (automatically decrementing stock on approval).
@@ -37,5 +41,5 @@
 - **Frontend**: React 19, React Router, Vite, Tailwind CSS v4 (`@tailwindcss/vite`)
 - **Backend**: Python, FastAPI, Pydantic, Uvicorn
 - **AI & Orchestration**: LangGraph, LangChain, Google Gemini API (`langchain-google-genai`)
-- **Database & Storage**: PostgreSQL (Supabase), Supabase Storage (`fish-images`), SQLite (`langgraph-checkpoint-sqlite`)
+- **Database & Storage**: PostgreSQL (Supabase), Supabase Storage (`fish-images`)
 - **Observability & Guardrails**: LangSmith, custom input/output validation, PII redaction, and sliding-window rate limiting
