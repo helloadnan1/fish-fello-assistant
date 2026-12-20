@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { sendChatMessage, fetchInventory } from "../lib/api.js";
+import { ShoppingCart, ShoppingBag, PackageCheck, Home } from "lucide-react";
 
 const CONVERSATION_STORAGE_KEY = "fishFelloConversationId";
 const CONVERSATION_CONTEXT_STORAGE_KEY = "fishFelloConversationContext";
@@ -83,7 +84,7 @@ export default function CustomerChat() {
   const [conversationContext, setConversationContext] = useState(() => getSavedConversationContext(conversationId));
   const [view, setView] = useState("chat"); // chat | order | submitted
   const [messages, setMessages] = useState([
-    { from: "bot", text: "হ্যালো! কীভাবে সাহায্য করতে পারি? মাছ, দাম বা অর্ডার সম্পর্কে জিজ্ঞাসা করুন।" },
+    { from: "bot", text: "আসসালামু আলাইকুম, Fish Fello থেকে আসাদ বলছি। মাছ, মাছের ফ্রেশ ছবি, মাছের দাম, অর্ডার, ডেলিভারি - কোন বিষয়ে হেল্প করতে পারি?" },
   ]);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
@@ -177,7 +178,7 @@ export default function CustomerChat() {
     setConversationId(nextConversationId);
     setConversationContext([]);
     setMessages([
-      { from: "bot", text: "হ্যালো! কীভাবে সাহায্য করতে পারি? মাছ, দাম বা অর্ডার সম্পর্কে জিজ্ঞাসা করুন।" },
+      { from: "bot", text: "আসসালামু আলাইকুম, Fish Fello থেকে আসাদ বলছি। মাছ, মাছের ফ্রেশ ছবি, মাছের দাম, অর্ডার, ডেলিভারি - কোন বিষয়ে হেল্প করতে পারি?" },
     ]);
     setInput("");
     setOrderLines([{ fishId: "", qty: 1 }]);
@@ -198,7 +199,7 @@ export default function CustomerChat() {
       return;
     }
     if (!BD_PHONE_RE.test(customerPhone.trim())) {
-      alert("সঠিক ফোন নম্বর দিন (১১ সংখ্যা, 01 দিয়ে শুরু) — যেমন: 017XXXXXXXX");
+      alert("সঠিক ফোন নম্বর দিন — যেমন: 017XXXXXXXX");
       return;
     }
     const items = orderLines
@@ -258,12 +259,12 @@ export default function CustomerChat() {
 
   return (
     <div className="max-w-[480px] mx-auto h-screen overflow-y-auto bg-page flex flex-col">
-      <header className="sticky top-0 z-10 bg-header px-5 pt-[18px] pb-4 flex flex-col gap-0.5">
-        <div className="flex items-center gap-2.5">
-          <div className="w-[30px] h-[30px] rounded-full bg-accent shrink-0" />
-          <div className="font-brand font-semibold text-[21px] text-[#F6F1E7]">Fish Fello</div>
+      <header className="sticky top-0 z-10 bg-header px-5 py-3.5 flex items-center gap-3">
+        <img src="/logo.png" alt="Fish Fello" className="w-11 h-11 rounded-lg bg-white object-contain p-1 shrink-0" />
+        <div className="flex flex-col gap-0.5">
+          <div className="font-brand font-semibold text-[21px] text-[#F6F1E7] leading-tight">Fish Fello</div>
+          <div className="text-[12.5px] text-[#BBD6DE] leading-snug">সতেজ ও ফরমালিন মুক্ত মাছ - সাগর থেকে আড়ৎ হয়ে সোজা আপনার হাঁড়িতে</div>
         </div>
-        <div className="text-[13px] text-[#BBD6DE] ml-10">চট্টগ্রাম থেকে তাজা মাছ · Chattogram</div>
       </header>
 
       {view === "chat" && (
@@ -272,11 +273,10 @@ export default function CustomerChat() {
             {messages.map((m, i) => (
               <div key={i} className={`flex ${m.from === "me" ? "justify-end" : "justify-start"}`}>
                 <div
-                  className={`max-w-[78%] px-[13px] py-2.5 rounded-[14px] text-[14.5px] leading-[1.45] whitespace-pre-line ${
-                    m.from === "me"
-                      ? "bg-me text-me-text"
-                      : "bg-white text-ink border border-line"
-                  }`}
+                  className={`max-w-[78%] px-[13px] py-2.5 rounded-[14px] text-[14.5px] leading-[1.45] whitespace-pre-line ${m.from === "me"
+                    ? "bg-me text-me-text"
+                    : "bg-white text-ink border border-line"
+                    }`}
                 >
                   <div>{renderFormattedText(m.text)}</div>
                   {m.images && m.images.length > 0 && (
@@ -311,10 +311,11 @@ export default function CustomerChat() {
 
           <div className="px-4 pb-2.5">
             <button
-              className="w-full bg-accent text-[#F3F8F9] border-none rounded-xl p-[11px] font-semibold text-[14.5px] hover:opacity-95 transition"
+              className="w-full bg-accent text-[#F3F8F9] border-none rounded-xl p-[11px] font-semibold text-[14.5px] hover:opacity-95 transition flex items-center justify-center gap-2"
               onClick={() => setView("order")}
             >
-              স্টাফের কাছে অর্ডার অনুরোধ পাঠান
+              <ShoppingCart size={18} />
+              মাছ অর্ডার করুন
             </button>
           </div>
 
@@ -349,13 +350,13 @@ export default function CustomerChat() {
             >
               ←
             </button>
-            <div className="font-semibold text-[16px] text-ink">অর্ডার অনুরোধ তৈরি করুন</div>
+            <div className="font-semibold text-[16px] text-ink">অর্ডার করতে ফর্মটি পূরণ করুন</div>
           </div>
 
           <Field label="আপনার নাম">
             <input className={INPUT_CLS} value={customerName} onChange={(e) => setCustomerName(e.target.value)} />
           </Field>
-          <Field label="ফোন নম্বর">
+          <Field label="মোবাইল নম্বর">
             <input
               className={INPUT_CLS}
               type="tel"
@@ -363,11 +364,11 @@ export default function CustomerChat() {
               maxLength={11}
               value={customerPhone}
               onChange={(e) => setCustomerPhone(e.target.value.replace(/\D/g, ""))}
-              placeholder="01XXXXXXXXX"
+              placeholder="যেমন: 01XXXXXXXXX"
             />
           </Field>
 
-          <Field label="মাছ নির্বাচন করুন">
+          <Field label="মাছ বাছাই করুন">
             <div className="flex flex-col gap-2.5">
               {orderLines.map((line, i) => (
                 <div key={i} className="flex gap-2 items-center">
@@ -376,7 +377,7 @@ export default function CustomerChat() {
                     value={line.fishId}
                     onChange={(e) => updateLine(i, "fishId", e.target.value)}
                   >
-                    <option value="" disabled>মাছ বাছাই করুন</option>
+                    <option value="" disabled>মাছ - ৳/কেজি</option>
                     {fishList.map((item) => {
                       const pickedElsewhere = orderLines.some((l, j) => j !== i && l.fishId === item.id);
                       return (
@@ -436,15 +437,15 @@ export default function CustomerChat() {
             <span className="text-[19px] font-bold">৳{runningTotal.toFixed(2)}</span>
           </div>
 
-          <div className="bg-[#EFF7F4] border border-[#BFE0D4] rounded-xl px-3.5 py-3">
+          <div className="bg-page border-[1.5px] border-accent rounded-xl px-3.5 py-3">
             <div className="flex flex-col gap-0.5 mb-1.5">
-              <span className="text-[12.5px] text-muted font-medium">শপের বিকাশ নম্বর (Send Money)</span>
-              <span className="text-[18px] font-bold text-[#1C6E4A] tracking-wide">
+              <span className="text-[12.5px] text-ink leading-[1.5]">বিকাশ নম্বর (Send Money)</span>
+              <span className="text-[18px] font-bold text-header tracking-wide">
                 {import.meta.env.VITE_SHOP_BKASH_NUMBER}
               </span>
             </div>
             <div className="text-[12.5px] text-ink leading-[1.5]">
-              উপরের নম্বরে মোট পরিমাণ বিকাশ করে নিচে ট্রানজেকশন নম্বর লিখুন।
+              উপরের নম্বরে মোট টাকা সেন্ড মানি করে ট্রানজেকশন নম্বর লিখুন।
             </div>
           </div>
 
@@ -460,7 +461,7 @@ export default function CustomerChat() {
           <Field label="ডেলিভারি ঠিকানা">
             <input
               className={INPUT_CLS}
-              placeholder="যেমন: আগ্রাবাদ, জিইসি"
+              placeholder="যেমন: ফ্ল্যাট ক, রোড খ, খুলশী আবাসিক এলাকা"
               value={area}
               onChange={(e) => setArea(e.target.value)}
             />
@@ -469,47 +470,48 @@ export default function CustomerChat() {
             <textarea className={INPUT_CLS} rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
           </Field>
 
-          <div className="bg-[#E1EFF4] border border-line border-l-4 border-l-accent rounded-[10px] px-[13px] py-[11px] text-[13px] font-medium text-header leading-[1.55]">
-            এটি তাৎক্ষণিক অর্ডার নয়। স্টাফ পর্যালোচনা করে মজুত ও ডেলিভারি নিশ্চিত করার পর যোগাযোগ করবেন।
+          <div className="bg-page border-[1.5px] border-accent rounded-xl px-[13px] py-[11px] text-[13px] font-medium text-header leading-[1.55]">
+            অর্ডার সম্পন্ন করার পর আপনাকে মোবাইল নম্বরে কল করে ডেলিভারি কনফার্ম করা হবে।
           </div>
 
           <button
-            className="w-full bg-accent text-[#F3F8F9] border-none rounded-xl p-[11px] font-semibold text-[14.5px] disabled:opacity-50"
+            className="w-full bg-accent text-[#F3F8F9] border-none rounded-xl p-[11px] font-semibold text-[14.5px] disabled:opacity-50 flex items-center justify-center gap-2"
             onClick={handleSubmitOrder}
             disabled={sending}
           >
-            স্টাফ রিভিউয়ের জন্য পাঠান
+            <ShoppingBag size={18} />
+            অর্ডার কনফার্ম করুন
           </button>
         </div>
       )}
 
       {view === "submitted" && (
         <div className="flex-1 flex flex-col items-center justify-center gap-3.5 p-8">
-          <div className="w-14 h-14 rounded-full bg-[#DCEEE4] flex items-center justify-center text-[#2F6B52] font-bold text-xl">
-            ✓
+          <div className="w-14 h-14 rounded-full bg-[#DCEEE4] flex items-center justify-center text-[#2F6B52]">
+            <PackageCheck size={28} />
           </div>
-          <div className="font-semibold text-[16px] text-ink">অনুরোধ পাঠানো হয়েছে</div>
+          <div className="font-semibold text-[16px] text-ink">অর্ডার সম্পন্ন হয়েছে</div>
           {submittedOrderId && (
-            <div className="w-full max-w-[300px] bg-[#E1EFF4] border border-line rounded-xl px-4 py-3 text-center">
+            <div className="w-full max-w-[300px] bg-page border-[1.5px] border-accent rounded-xl px-4 py-3 text-center">
               <div className="text-[12.5px] text-muted">আপনার অর্ডার আইডি</div>
               <div className="text-[20px] font-bold text-header tracking-wide mt-0.5">{submittedOrderId}</div>
               <div className="text-[12px] text-ink mt-1 leading-[1.45]">
-                এই আইডিটি সংরক্ষণ করুন — পরে চ্যাটে এটি লিখে অর্ডার গৃহীত বা বাতিল হয়েছে কিনা জানতে পারবেন।
+                অর্ডার আইডিটি সংরক্ষণ করুন। পরবর্তীতে চ্যাটে আইডি লিখে সেন্ড করলে অর্ডার কনফার্ম বা বাতিল হয়েছে কিনা জানতে পারবেন।
               </div>
             </div>
           )}
           <div className="text-[13.5px] text-muted text-center leading-[1.6] max-w-[280px]">
-            {submittedSummary} — স্টাফ এটি পর্যালোচনা করে মজুত ও ডেলিভারি নিশ্চিত করার পর আপনার সাথে যোগাযোগ করবেন। এটি এখনো নিশ্চিত অর্ডার নয়।
+            <strong className="text-ink font-semibold">{submittedSummary}</strong> — মাছের মজুত ও ডেলিভারি নিশ্চয়তার ভিত্তিতে আপনার মোবাইল নম্বরে যোগাযোগ করা হবে।
           </div>
           <button
-            className="mt-1.5 bg-page border-[1.5px] border-accent text-header rounded-[10px] px-[18px] py-[9px] font-semibold text-[13.5px]"
+            className="mt-1.5 bg-page border-[1.5px] border-accent text-header rounded-[10px] px-[18px] py-[9px] font-semibold text-[13.5px] flex items-center gap-2"
             onClick={() => setView("chat")}
           >
+            <Home size={16} />
             চ্যাটে ফিরে যান
           </button>
         </div>
       )}
-
       {lightboxImage && (
         <div
           onClick={() => setLightboxImage(null)}

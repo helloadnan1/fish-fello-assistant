@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import psycopg
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Literal, TypedDict
@@ -11,6 +12,7 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from langgraph.graph import END, START, StateGraph
 from langgraph.checkpoint.postgres import PostgresSaver
 from langgraph.types import interrupt
+from psycopg.rows import dict_row
 
 from fish_fello.guardrails import (
     run_allowed_tools,
@@ -605,10 +607,19 @@ def open_persistent_fish_fello_graph(
     host's filesystem resets. `database_path` is kept for backward
     compatibility with callers but is no longer used.
     """
-    with PostgresSaver.from_conn_string(DATABASE_URL) as checkpointer:
+    conn = psycopg.connect(
+        DATABASE_URL,
+        autocommit=True,
+        prepare_threshold=None,  # required behind Supabase's transaction-mode pooler (port 6543)
+        row_factory=dict_row,
+    )
+    try:
+        checkpointer = PostgresSaver(conn)
         checkpointer.setup()  # idempotent: only creates tables if missing
         yield build_fish_fello_graph(
             checkpointer=checkpointer,
             primary_model=primary_model,
             fallback_model=fallback_model,
         )
+    finally:
+        conn.close()
