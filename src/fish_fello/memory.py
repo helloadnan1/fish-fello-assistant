@@ -1,4 +1,4 @@
-"""Simple in-process short-term conversation memory for notebook demos."""
+"""Simple in-process short-term conversation memory for fish fello assistant."""
 
 from __future__ import annotations
 

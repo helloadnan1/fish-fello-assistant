@@ -119,21 +119,21 @@ export default function StaffPage() {
       const payload =
         stockMode === "correct"
           ? {
-              fish_id: stockForm.fish_id,
-              name_bn: stockForm.name_bn,
-              name_variants: nameVariants,
-              price_per_kg: Number(stockForm.price_per_kg),
-              stock_kg: Number(stockForm.stock_kg),
-              listed: stockForm.listed,
-            }
+            fish_id: stockForm.fish_id,
+            name_bn: stockForm.name_bn,
+            name_variants: nameVariants,
+            price_per_kg: Number(stockForm.price_per_kg),
+            stock_kg: Number(stockForm.stock_kg),
+            listed: stockForm.listed,
+          }
           : {
-              banglish_tag: stockForm.banglish_tag,
-              name_bn: stockForm.name_bn,
-              name_variants: nameVariants,
-              price_per_kg: Number(stockForm.price_per_kg),
-              stock_kg: Number(stockForm.stock_kg),
-              listed: stockForm.listed,
-            };
+            banglish_tag: stockForm.banglish_tag,
+            name_bn: stockForm.name_bn,
+            name_variants: nameVariants,
+            price_per_kg: Number(stockForm.price_per_kg),
+            stock_kg: Number(stockForm.stock_kg),
+            listed: stockForm.listed,
+          };
       const res = await updateStock([payload]);
       setStockMsg(
         res.created.length
@@ -201,13 +201,13 @@ export default function StaffPage() {
   return (
     <div className="min-h-screen bg-page">
       <div className="max-w-[720px] mx-auto min-h-screen flex flex-col">
-        <header className="sticky top-0 z-10 bg-header px-5 pt-[18px] pb-4 flex items-center justify-between">
-          <div>
-            <div className="flex items-center gap-2.5">
-              <div className="w-[30px] h-[30px] rounded-full bg-accent shrink-0" />
-              <div className="font-brand font-semibold text-[21px] text-[#F6F1E7]">Fish Fello</div>
+        <header className="sticky top-0 z-10 bg-header px-5 py-3.5 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <img src="/logo.png" alt="Fish Fello" className="w-11 h-11 rounded-lg bg-white object-contain p-1 shrink-0" />
+            <div className="flex flex-col gap-0.5">
+              <div className="font-brand font-semibold text-[21px] text-[#F6F1E7] leading-tight">Fish Fello</div>
+              <div className="text-[13px] text-[#BBD6DE] leading-snug">Staff Dashboard</div>
             </div>
-            <div className="text-[13px] text-[#BBD6DE] ml-10">Staff Dashboard</div>
           </div>
           {count > 0 && (
             <span className="bg-[#C0392B] text-white rounded-full px-3 py-0.5 text-[13px] font-semibold">
@@ -285,22 +285,20 @@ export default function StaffPage() {
               <button
                 type="button"
                 onClick={() => switchStockMode("add")}
-                className={`flex-1 rounded-[10px] px-3 py-2 text-[13.5px] transition border ${
-                  stockMode === "add"
+                className={`flex-1 rounded-[10px] px-3 py-2 text-[13.5px] transition border ${stockMode === "add"
                     ? "bg-header text-[#F6F1E7] border-header font-semibold"
                     : "bg-page text-ink border-line font-medium"
-                }`}
+                  }`}
               >
                 নতুন মাছ যোগ করুন
               </button>
               <button
                 type="button"
                 onClick={() => switchStockMode("correct")}
-                className={`flex-1 rounded-[10px] px-3 py-2 text-[13.5px] transition border ${
-                  stockMode === "correct"
+                className={`flex-1 rounded-[10px] px-3 py-2 text-[13.5px] transition border ${stockMode === "correct"
                     ? "bg-header text-[#F6F1E7] border-header font-semibold"
                     : "bg-page text-ink border-line font-medium"
-                }`}
+                  }`}
               >
                 বিদ্যমান মাছ সংশোধন করুন
               </button>
@@ -324,7 +322,7 @@ export default function StaffPage() {
               ) : (
                 <input
                   className={INPUT_CLS}
-                  placeholder="সংক্ষিপ্ত বাংলিশ নাম (e.g. ilish)"
+                  placeholder="fish_id - বাংলিশ নাম (e.g. ilish)"
                   value={stockForm.banglish_tag}
                   onChange={(e) => setStockForm({ ...stockForm, banglish_tag: e.target.value })}
                   required
@@ -339,7 +337,7 @@ export default function StaffPage() {
               />
               <input
                 className={INPUT_CLS}
-                placeholder="বানান (কমা দিয়ে আলাদা) — যেমন: elish, illish, hilsha"
+                placeholder="বানান (কমা দিয়ে আলাদা) — elish, illish, hilsha"
                 value={stockForm.name_variants}
                 onChange={(e) => setStockForm({ ...stockForm, name_variants: e.target.value })}
               />

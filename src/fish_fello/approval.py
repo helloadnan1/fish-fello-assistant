@@ -1,4 +1,4 @@
-"""In-memory staff review for fictional order requests."""
+"""In-memory staff review for order requests."""
 
 from __future__ import annotations
 

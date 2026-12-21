@@ -1,4 +1,4 @@
-"""Simple local keyword retrieval over the project's demo knowledge files.
+"""Simple local keyword retrieval over the project's knowledge files.
 
 This is an introductory retrieval example, not a production search engine.
 Every source is returned as demo/unapproved content unless staff approves it.
@@ -134,7 +134,7 @@ def answer_from_retrieval(question: str, *, limit: int = 3) -> dict[str, object]
     passages = retrieve_passages(question, limit=limit)
     if not passages:
         return {
-            "answer": "এই বিষয়ে অনুমোদিত তথ্য পাওয়া যায়নি। অনুগ্রহ করে Fish Fello স্টাফের সঙ্গে যোগাযোগ করুন।",
+            "answer": "এই বিষয়ে তথ্য পাওয়া যায়নি। অনুগ্রহ করে Fish Fello ফেসবুক পেইজে যোগাযোগ করুন।",
             "citations": [],
             "abstained": True,
         }
@@ -144,9 +144,9 @@ def answer_from_retrieval(question: str, *, limit: int = 3) -> dict[str, object]
         sample_text = "\n\n".join(f"- {passage.text}" for passage in passages)
         return {
             "answer": (
-                "Fictional demo draft only — this is not verified Fish Fello policy:\n"
+                "এই তথ্যটি কনফার্ম করা হয়নি:\n"
                 f"{sample_text}\n\n"
-                "Please ask Fish Fello staff to confirm the real policy."
+                "সঠিক পলিসি জানতে Fish Fello ফেসবুক পেইজে যোগাযোগ করুন।"
             ),
             "citations": [
                 {"source_name": passage.source_name, "quote": passage.text}
@@ -163,4 +163,3 @@ def answer_from_retrieval(question: str, *, limit: int = 3) -> dict[str, object]
         ],
         "abstained": False,
     }
-

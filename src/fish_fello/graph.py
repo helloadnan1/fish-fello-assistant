@@ -1,4 +1,4 @@
-"""A small LangGraph workflow for the Fish Fello student demo."""
+"""A small LangGraph workflow for Fish Fello Assistant"""
 
 from __future__ import annotations
 
@@ -382,9 +382,9 @@ def build_fish_fello_graph(*, checkpointer: Any, primary_model: Any, fallback_mo
     def draft(state: FishFelloState) -> dict[str, Any]:
         if state.get("greeting_only"):
             greeting_answer = (
-                "ওয়ালাইকুম আসসালাম! কীভাবে সাহায্য করতে পারি? মাছ, দাম বা অর্ডার সম্পর্কে জিজ্ঞাসা করুন।"
+                "ওয়া আলাইকুমুস সালাম! কীভাবে হেল্প করতে পারি? মাছ, মাছের ফ্রেশ ছবি, মাছের দাম, অর্ডার, ডেলিভারি - যেকোনো বিষয়ে জিজ্ঞাসা করুন।"
                 if _is_salam_greeting(state["user_text"])
-                else "হ্যালো! কীভাবে সাহায্য করতে পারি? মাছ, দাম বা অর্ডার সম্পর্কে জিজ্ঞাসা করুন।"
+                else "হ্যালো! কীভাবে হেল্প করতে পারি? মাছ, মাছের ফ্রেশ ছবি, মাছের দাম, অর্ডার, ডেলিভারি - যেকোনো বিষয়ে জিজ্ঞাসা করুন।"
             )
             response = {
                 "answer": greeting_answer,
@@ -393,7 +393,7 @@ def build_fish_fello_graph(*, checkpointer: Any, primary_model: Any, fallback_mo
             }
         elif state.get("needs_context_clarification"):
             response = {
-                "answer": "কোন মাছটির কথা বলছেন? মাছের নামটি বললে আমি দাম বা প্রাপ্যতা দেখে জানাতে পারি।",
+                "answer": "কোন মাছের কথা বলছেন? মাছের নাম বললে আমি দাম এবং স্টকে আছে কিনা জানাতে পারব।",
                 "citations": [],
                 "abstained": False,
             }
@@ -446,10 +446,10 @@ def build_fish_fello_graph(*, checkpointer: Any, primary_model: Any, fallback_mo
             approved = state["approval"]["decision"] == "approve"
             response = {
                 "answer": (
-                    "আপনার অনুরোধটি স্টাফ পর্যালোচনা করেছেন। এটি এখনো নিশ্চিত অর্ডার নয়; "
-                    "স্টাফকে মাছের মজুত ও ডেলিভারি আলাদাভাবে নিশ্চিত করতে হবে।"
+                    "আপনার অর্ডারটি পেয়েছি। এটি এখনো নিশ্চিত অর্ডার নয়; "
+                    "মাছের মজুত ও ডেলিভারি নিশ্চয়তার ভিত্তিতে অর্ডার কনফার্ম করা হবে।"
                     if approved
-                    else "স্টাফ আপনার অনুরোধটি গ্রহণ করেননি। এটি কোনো অর্ডার নয়।"
+                    else "আপনার অর্ডারটি গ্রহণ করা হয়নি।"
                 ),
                 "citations": [],
                 "abstained": False,
@@ -484,24 +484,24 @@ def build_fish_fello_graph(*, checkpointer: Any, primary_model: Any, fallback_mo
                     ]
                     answer = (
                         "\n".join(item_lines)
-                        + "\nঅর্ডার করতে নিচের 'স্টাফের কাছে অর্ডার অনুরোধ পাঠান' বাটনে চাপুন।"
+                        + "\nঅর্ডার করতে নিচের 'মাছ অর্ডার করুন' বাটনে চাপুন।"
                     )
                 else:
-                    answer = "দুঃখিত, এই মাছটি বর্তমানে স্টকে নেই বা পাওয়া যাচ্ছে না। অন্য কোনো মাছের দাম জানতে চাইলে নাম বলুন।"
+                    answer = "দুঃখিত, এই মাছটি বর্তমানে স্টকে নেই। অন্য কোনো মাছের দাম জানতে চাইলে নাম বলুন।"
             elif status_tool:
                 status_result = status_tool["result"]
                 if not status_result.get("found", True):
                     answer = (
                         f"দুঃখিত, {status_result.get('order_id', '')} নম্বরের কোনো অর্ডার পাওয়া যায়নি। "
-                        "সঠিক অর্ডার নম্বর দিন (যেমন: FF-12)।"
+                        "সঠিক অর্ডার আইডি দিন (যেমন: FF-12)।"
                     )
                 else:
                     order = status_result.get("order", {})
                     order_ref = order.get("order_id") or f"FF-{order.get('id', '')}"
                     status_labels = {
-                        "pending_review": "স্টাফের পর্যালোচনার অপেক্ষায় আছে (এখনো নিশ্চিত নয়)",
-                        "approved": "গৃহীত হয়েছে — স্টাফ আপনার অর্ডারটি অনুমোদন করেছেন",
-                        "rejected": "বাতিল/অগ্রহণ করা হয়েছে",
+                        "pending_review": "আপনার অর্ডারটি পেয়েছি। এখন কনফার্ম করা হয়নি।",
+                        "approved": "আপনার অর্ডারটি কনফার্ম করা হয়েছে।",
+                        "rejected": "আপনার অর্ডারটি বাতিল করা হয়েছে।",
                     }
                     raw_status = str(order.get("status", "অজানা"))
                     status_text = status_labels.get(raw_status, raw_status)
@@ -519,13 +519,13 @@ def build_fish_fello_graph(*, checkpointer: Any, primary_model: Any, fallback_mo
             }
         else:
             if state["intent"] == "prepare_order":
-                answer = "অর্ডার দিতে চ্যাটের নিচে 'স্টাফের কাছে অর্ডার অনুরোধ পাঠান' বাটনে চাপুন। সেখানে মাছ, পরিমাণ ও এলাকা দিয়ে অনুরোধ পাঠাতে পারবেন।"
+                answer = "অর্ডার দিতে নিচের 'মাছ অর্ডার করুন' বাটনে চাপুন। সেখানে মাছ, পরিমাণ, ডেলিভারি ঠিকানা দিয়ে অর্ডার করতে পারবেন।"
             elif state["intent"] == "order_status":
-                answer = "আপনার অর্ডার নম্বর (যেমন FF-12) জানালে আমি অবস্থা জানাতে পারব।"
+                answer = "আপনার অর্ডার নম্বর (যেমন FF-12) বললে আমি অর্ডারের অবস্থা জানাতে পারব।"
             elif state["intent"] == "policy":
-                answer = "অর্ডার আগের দিন করলে সাধারণত পরের দিন পাঠানো হয়। নির্দিষ্ট তথ্যের জন্য স্টাফের সঙ্গে যোগাযোগ করুন।"
+                answer = "অর্ডার আগের দিন করলে সাধারণত পরের দিন পাঠানো হয়। ২৪ ঘন্টার মধ্যে ডেলিভারি সম্পন্ন করা হয়।"
             else:
-                answer = "আমি মাছের তালিকা, দাম ও অর্ডার সম্পর্কে সাহায্য করতে পারি। মাছের নাম বলুন অথবা অর্ডার করতে বাটনে চাপুন।"
+                answer = "আমি মাছের লিস্ট, দাম, ছবি, অর্ডার ও ডেলিভারি সম্পর্কে হেল্প করতে পারি। মাছের নাম বলুন অথবা অর্ডার করতে 'মাছ অর্ডার করুন' বাটনে চাপুন।"
             response = {"answer": answer, "citations": [], "abstained": False}
 
         return {"response": response}

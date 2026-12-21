@@ -20,7 +20,8 @@
     "exact_service_area_list": "To be provided later",
     "delivery_charge": {
       "chittagong_town_area": "100 BDT",
-      "mirsarai_baraiyarhat_feni": "300 BDT"
+      "chittagong_out_of_town": "150 BDT",
+      "feni": "200 BDT"
     }
   },
   "catalogue_and_pricing": {

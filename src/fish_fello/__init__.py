@@ -1,1 +1,1 @@
-"""Fish Fello Smart Order Assistant (student demo package)."""
+"""Fish Fello — Order & Customer Assistant"""

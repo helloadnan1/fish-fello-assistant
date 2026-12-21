@@ -1,4 +1,4 @@
-"""FastAPI endpoints for the local Fish Fello student demo."""
+"""FastAPI endpoints for Fish Fello Assistant"""
 
 from __future__ import annotations
 
@@ -154,8 +154,8 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="Fish Fello Smart Order Assistant",
-    description="Local student project API using synthetic Fish Fello data only.",
+    title="Fish Fello — Order & Customer Assistant",
+    description="Fish Fello is an AI-powered customer chat, order intake and staff operations platform built for a fresh-fish business in Chattogram, Bangladesh.",
     version="0.1.0",
     lifespan=lifespan,
 )
@@ -164,7 +164,7 @@ app = FastAPI(
 def _workflow(request: Request):
     workflow = getattr(request.app.state, "workflow", None)
     if workflow is None:
-        raise HTTPException(status_code=503, detail="The demo workflow is not ready.")
+        raise HTTPException(status_code=503, detail="The workflow is not ready.")
     return workflow
 
 

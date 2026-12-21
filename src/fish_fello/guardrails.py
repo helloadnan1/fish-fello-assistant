@@ -1,4 +1,4 @@
-"""Small input, output, and tool-routing guardrails for the demo assistant."""
+"""Small input, output, and tool-routing guardrails for fish fello assistant."""
 
 from __future__ import annotations
 
@@ -39,7 +39,7 @@ def check_rate_limit(
             bucket.popleft()
         if len(bucket) >= max_requests:
             raise RateLimitExceeded(
-                "অনেক দ্রুত বার্তা পাঠানো হচ্ছে। অনুগ্রহ করে ১ মিনিট পর আবার চেষ্টা করুন।"
+                "অনুগ্রহ করে ১ মিনিট পর আবার চেষ্টা করুন।"
             )
         bucket.append(now)
 

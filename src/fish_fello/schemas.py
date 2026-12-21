@@ -1,4 +1,4 @@
-"""Pydantic shapes for model output (Session 3).
+"""Pydantic shapes for model output.
 
 The model may return text that *looks* like JSON. We still parse it with
 these classes. If a field is missing, the wrong type, or an unknown intent

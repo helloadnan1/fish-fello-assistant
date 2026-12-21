@@ -1,4 +1,4 @@
-"""Small tools that read only the project's fictional demo data."""
+"""Small tools that read only the project's data."""
 
 from __future__ import annotations
 
@@ -43,7 +43,7 @@ class PrepareOrderInput(BaseModel):
     def phone_must_be_valid_bd_number(cls, value: str) -> str:
         cleaned = value.strip()
         if not BD_PHONE_RE.match(cleaned):
-            raise ValueError("Phone must be an 11-digit Bangladeshi number starting with 01 (e.g. 017XXXXXXXX).")
+            raise ValueError("Phone must be an 11-digit Bangladeshi number starting with 01 (e.g. 018XXXXXXXX).")
         return cleaned
 
 
