@@ -382,9 +382,9 @@ def build_fish_fello_graph(*, checkpointer: Any, primary_model: Any, fallback_mo
     def draft(state: FishFelloState) -> dict[str, Any]:
         if state.get("greeting_only"):
             greeting_answer = (
-                "ওয়া আলাইকুমুস সালাম! কীভাবে হেল্প করতে পারি? মাছ, মাছের ফ্রেশ ছবি, মাছের দাম, অর্ডার, ডেলিভারি - যেকোনো বিষয়ে জিজ্ঞাসা করুন।"
+                "ওয়া আলাইকুমুস সালাম! কীভাবে হেল্প করতে পারি? মাছ, মাছের ফ্রেশ ছবি, মাছের দাম, অর্ডার, ডেলিভারি - যেকোনো বিষয়ে জিজ্ঞাসা করুন।"
                 if _is_salam_greeting(state["user_text"])
-                else "হ্যালো! কীভাবে হেল্প করতে পারি? মাছ, মাছের ফ্রেশ ছবি, মাছের দাম, অর্ডার, ডেলিভারি - যেকোনো বিষয়ে জিজ্ঞাসা করুন।"
+                else "হ্যালো! কীভাবে হেল্প করতে পারি? মাছ, মাছের ফ্রেশ ছবি, মাছের দাম, অর্ডার, ডেলিভারি - যেকোনো বিষয়ে জিজ্ঞাসা করুন।"
             )
             response = {
                 "answer": greeting_answer,
@@ -446,10 +446,10 @@ def build_fish_fello_graph(*, checkpointer: Any, primary_model: Any, fallback_mo
             approved = state["approval"]["decision"] == "approve"
             response = {
                 "answer": (
-                    "আপনার অর্ডারটি পেয়েছি। এটি এখনো নিশ্চিত অর্ডার নয়; "
+                    "আপনার অর্ডারটি পেয়েছি। এটি এখনো নিশ্চিত অর্ডার নয়; "
                     "মাছের মজুত ও ডেলিভারি নিশ্চয়তার ভিত্তিতে অর্ডার কনফার্ম করা হবে।"
                     if approved
-                    else "আপনার অর্ডারটি গ্রহণ করা হয়নি।"
+                    else "আপনার অর্ডারটি গ্রহণ করা হয়নি।"
                 ),
                 "citations": [],
                 "abstained": False,
@@ -473,15 +473,18 @@ def build_fish_fello_graph(*, checkpointer: Any, primary_model: Any, fallback_mo
                         f"প্রতি কেজি ৳{item.get('price_per_kg')}**"
                         for item in items
                     ]
-                    images = [
-                        {
-                            "fish_id": str(item.get("id", "")),
-                            "name_bn": str(item.get("name_bn") or item.get("id", "মাছ")),
-                            "url": str(url),
-                        }
-                        for item in items
-                        for url in (item.get("image_urls") or [])
-                    ]
+                    # Only show photos when exactly one specific fish was asked
+                    # about — not when the whole catalogue/list comes back.
+                    if len(items) == 1:
+                        images = [
+                            {
+                                "fish_id": str(item.get("id", "")),
+                                "name_bn": str(item.get("name_bn") or item.get("id", "মাছ")),
+                                "url": str(url),
+                            }
+                            for item in items
+                            for url in (item.get("image_urls") or [])
+                        ]
                     answer = (
                         "\n".join(item_lines)
                         + "\nঅর্ডার করতে নিচের 'মাছ অর্ডার করুন' বাটনে চাপুন।"
@@ -499,9 +502,9 @@ def build_fish_fello_graph(*, checkpointer: Any, primary_model: Any, fallback_mo
                     order = status_result.get("order", {})
                     order_ref = order.get("order_id") or f"FF-{order.get('id', '')}"
                     status_labels = {
-                        "pending_review": "আপনার অর্ডারটি পেয়েছি। এখন কনফার্ম করা হয়নি।",
-                        "approved": "আপনার অর্ডারটি কনফার্ম করা হয়েছে।",
-                        "rejected": "আপনার অর্ডারটি বাতিল করা হয়েছে।",
+                        "pending_review": "আপনার অর্ডারটি পেয়েছি। এখন কনফার্ম করা হয়নি।",
+                        "approved": "আপনার অর্ডারটি কনফার্ম করা হয়েছে।",
+                        "rejected": "আপনার অর্ডারটি বাতিল করা হয়েছে।",
                     }
                     raw_status = str(order.get("status", "অজানা"))
                     status_text = status_labels.get(raw_status, raw_status)
@@ -523,7 +526,7 @@ def build_fish_fello_graph(*, checkpointer: Any, primary_model: Any, fallback_mo
             elif state["intent"] == "order_status":
                 answer = "আপনার অর্ডার নম্বর (যেমন FF-12) বললে আমি অর্ডারের অবস্থা জানাতে পারব।"
             elif state["intent"] == "policy":
-                answer = "অর্ডার আগের দিন করলে সাধারণত পরের দিন পাঠানো হয়। ২৪ ঘন্টার মধ্যে ডেলিভারি সম্পন্ন করা হয়।"
+                answer = "অর্ডার আগের দিন করলে সাধারণত পরের দিন পাঠানো হয়। ২৪ ঘন্টার মধ্যে ডেলিভারি সম্পন্ন করা হয়।"
             else:
                 answer = "আমি মাছের লিস্ট, দাম, ছবি, অর্ডার ও ডেলিভারি সম্পর্কে হেল্প করতে পারি। মাছের নাম বলুন অথবা অর্ডার করতে 'মাছ অর্ডার করুন' বাটনে চাপুন।"
             response = {"answer": answer, "citations": [], "abstained": False}

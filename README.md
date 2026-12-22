@@ -1,6 +1,6 @@
-# Fish Fello — Order & Customer Assistant
+# Fish Fello : Order & Customer Assistant
 
-**Fish Fello** is an AI-powered customer chat, order intake and staff operations platform built for a fresh-fish business in Chattogram, Bangladesh. It helps customers check live fish prices, view fresh fish photos, ask questions in Bangla, English or Banglish and submit order requests while giving staff a unified dashboard to review orders, manage inventory and upload fish photos.
+**Fish Fello** is an AI-powered customer chat, order intake and staff operations platform built for a fresh-fish business in Chittagong, Bangladesh. It helps customers check live fish prices, view fresh fish photos, ask questions and queries in Bangla or Banglish and submit order requests while giving staff a unified dashboard to review orders, manage inventory and upload fish photos.
 
 ---
 
@@ -8,22 +8,22 @@
 
 | Business Problem | Fish Fello Solution |
 | --- | --- |
-| **Repetitive customer inquiries** about daily fish availability, prices, freshness and delivery charges overwhelm staff on Messenger/WhatsApp. | An automated conversational assistant answers greetings, live fish prices, freshness and delivery policies 24/7 in Bangla, English and Banglish. |
+| **Repetitive customer inquiries** about daily fish availability, prices, freshness and delivery charges overwhelm staff on Messenger/WhatsApp. | An automated conversational assistant answers greetings, live fish prices, freshness and delivery policies 24/7 in Bangla and Banglish. |
 | **Out-of-stock or unverified promises** cause order disputes when staff haven't confirmed live catch quantities. | The assistant only quotes fish currently in stock (`stock_kg > 0`), hides stock quantities and routes every order through a mandatory **Staff Review** step before confirmation. |
 | **Manual order tracking & payment verification** across chat threads is error-prone. | Customers submit structured orders with area-based delivery charges and bKash transaction IDs, receiving a unique Order ID (`FF-<id>`) to track approval or rejection later. |
-| **Customers want to see the actual fish** before ordering. | Staff upload catch photos directly from the dashboard and customers can see full-width images right inside the chat with a mobile-friendly lightbox preview. |
+| **Customers want to see the actual fish** before ordering. | Staff upload fresh fish photos directly from the dashboard and customers can see full-width images right inside the chat with a mobile-friendly lightbox preview. |
 
 ---
 
 ## Features
 
 ### Customer Experience
-- **Multilingual Chat**: Understands Bangla, English and Banglish greetings, fish queries, freshness questions and delivery inquiries.
-- **Live Price & Photo Replies**: Shows bold fish name and per-kg price for available fish along with full-width catch photos and a tap-to-zoom lightbox modal; clearly informs customers when a fish is out of stock or unavailable.
+- **Multilingual Chat**: Understands Bangla and Banglish greetings, fish queries, freshness questions, order process and delivery inquiries.
+- **Live Price & Photo Replies**: Shows fish name and per-kg price for available fish along with full-width catch photos and a tap-to-zoom lightbox modal; clearly informs customers when a fish is out of stock or unavailable.
 - **Grounded Knowledge Answers**: Uses retrieved approved policy documents to generate natural and conversational replies.
 - **Contextual Chat Memory**: Resolves short follow-up questions using a small, structured context scoped to the current conversation, without saving a browser-side transcript.
 - **Internal Memory Management**: Conversation context and retention are managed by application code; no memory controls are shown in the customer chat.
-- **Guided Order Form**: Includes dynamic fish selection, quantity calculation, area-based delivery charge dropdown, bKash payment instructions and a separate bKash transaction ID field.
+- **Guided Order Form**: Includes dynamic fish selection, quantity calculation, an area-based delivery charge dropdown, bKash payment instructions, and a total payable amount display.
 - **Order ID & Status Lookup**: Displays a unique Order ID (`FF-<id>`) upon submission so customers can check whether their order is pending, approved or rejected directly in chat.
 - **Spam & Rate-Limit Protection**: Typing indicator during generation and per-minute rate limiting to protect API usage.
 
