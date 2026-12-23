@@ -2,6 +2,9 @@
 
 **Fish Fello** is an AI-powered customer chat, order intake and staff operations platform built for a fresh-fish business in Chittagong, Bangladesh. It helps customers check live fish prices, view fresh fish photos, ask questions and queries in Bangla or Banglish and submit order requests while giving staff a unified dashboard to review orders, manage inventory and upload fish photos.
 
+**🔗 Live demo:**
+- Customer chat: https://fish-fello-assistant.vercel.app
+
 ---
 
 ## Business Problems & Solutions

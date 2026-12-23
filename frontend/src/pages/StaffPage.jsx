@@ -171,7 +171,7 @@ export default function StaffPage() {
       <div className="min-h-screen bg-page flex flex-col items-center justify-center p-4">
         <div className="w-full max-w-[380px] bg-white border border-line rounded-2xl overflow-hidden shadow-sm">
           <div className="bg-header px-5 py-4 flex items-center gap-2.5">
-            <div className="w-[28px] h-[28px] rounded-full bg-accent shrink-0" />
+            <img src="/logo.png" alt="Fish Fello" className="w-9 h-9 rounded-lg bg-white object-contain p-0.5 shrink-0" />
             <div>
               <div className="font-brand font-semibold text-[19px] text-[#F6F1E7]">Fish Fello</div>
               <div className="text-[12px] text-[#BBD6DE]">Staff Portal</div>
@@ -286,8 +286,8 @@ export default function StaffPage() {
                 type="button"
                 onClick={() => switchStockMode("add")}
                 className={`flex-1 rounded-[10px] px-3 py-2 text-[13.5px] transition border ${stockMode === "add"
-                    ? "bg-header text-[#F6F1E7] border-header font-semibold"
-                    : "bg-page text-ink border-line font-medium"
+                  ? "bg-header text-[#F6F1E7] border-header font-semibold"
+                  : "bg-page text-ink border-line font-medium"
                   }`}
               >
                 নতুন মাছ যোগ করুন
@@ -296,8 +296,8 @@ export default function StaffPage() {
                 type="button"
                 onClick={() => switchStockMode("correct")}
                 className={`flex-1 rounded-[10px] px-3 py-2 text-[13.5px] transition border ${stockMode === "correct"
-                    ? "bg-header text-[#F6F1E7] border-header font-semibold"
-                    : "bg-page text-ink border-line font-medium"
+                  ? "bg-header text-[#F6F1E7] border-header font-semibold"
+                  : "bg-page text-ink border-line font-medium"
                   }`}
               >
                 বিদ্যমান মাছ সংশোধন করুন
