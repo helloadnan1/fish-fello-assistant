@@ -1,4 +1,5 @@
 const STAFF_KEY_STORAGE = "fishFelloStaffKey";
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "";
 
 export function getStaffKey() {
   return localStorage.getItem(STAFF_KEY_STORAGE) || "";
@@ -12,7 +13,7 @@ async function request(path, { method = "GET", body, staff = false } = {}) {
   const headers = { "Content-Type": "application/json" };
   if (staff) headers["X-Staff-Key"] = getStaffKey();
 
-  const res = await fetch(path, {
+  const res = await fetch(`${API_BASE_URL}${path}`, {
     method,
     headers,
     body: body ? JSON.stringify(body) : undefined,
@@ -78,7 +79,7 @@ export async function uploadFishImages(fishId, fileList) {
     formData.append("files", file);
   }
 
-  const res = await fetch(`/staff/stock/${fishId}/images`, {
+  const res = await fetch(`${API_BASE_URL}/staff/stock/${fishId}/images`, {
     method: "POST",
     headers: { "X-Staff-Key": getStaffKey() },
     body: formData,
@@ -90,5 +91,3 @@ export async function uploadFishImages(fishId, fileList) {
   }
   return res.json();
 }
-
-

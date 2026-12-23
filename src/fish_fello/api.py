@@ -10,6 +10,7 @@ from typing import Any, Literal
 from fastapi import FastAPI, HTTPException, Request, Depends, Header, UploadFile, File, Form
 from pydantic import BaseModel, Field, field_validator
 from langgraph.types import Command
+from fastapi.middleware.cors import CORSMiddleware
 
 from fish_fello.graph import open_persistent_fish_fello_graph
 from fish_fello.guardrails import (
@@ -158,6 +159,14 @@ app = FastAPI(
     description="Fish Fello is an AI-powered customer chat, order intake and staff operations platform built for a fresh-fish business in Chattogram, Bangladesh.",
     version="0.1.0",
     lifespan=lifespan,
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["https://fish-fello-assistant.vercel.app", "http://localhost:5173",],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 
