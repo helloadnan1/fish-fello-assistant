@@ -23,6 +23,35 @@ const EMPTY_STOCK_FORM = {
 const INPUT_CLS =
   "w-full border border-line rounded-[10px] px-3 py-2.5 text-[14px] bg-[#F6FAFB] text-ink font-sans focus:outline-none focus:border-accent";
 
+function urlBase64ToUint8Array(base64String) {
+  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+  const rawData = atob(base64);
+  return Uint8Array.from([...rawData].map((c) => c.charCodeAt(0)));
+}
+
+async function subscribeToPush() {
+  const registration = await navigator.serviceWorker.register("/sw.js");
+  const permission = await Notification.requestPermission();
+  if (permission !== "granted") throw new Error("Notification permission denied.");
+
+  const subscription = await registration.pushManager.subscribe({
+    userVisibleOnly: true,
+    applicationServerKey: urlBase64ToUint8Array(import.meta.env.VITE_VAPID_PUBLIC_KEY),
+  });
+
+  const json = subscription.toJSON();
+  await fetch(`${import.meta.env.VITE_API_BASE_URL || ""}/staff/push/subscribe`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Staff-Key": getStaffKey() },
+    body: JSON.stringify({
+      endpoint: json.endpoint,
+      p256dh: json.keys.p256dh,
+      auth: json.keys.auth,
+    }),
+  });
+}
+
 export default function StaffPage() {
   const [key, setKey] = useState(getStaffKey());
   const [keyInput, setKeyInput] = useState("");
@@ -217,6 +246,13 @@ export default function StaffPage() {
         </header>
 
         <main className="flex-1 p-4 flex flex-col gap-5">
+          <button
+            onClick={() => subscribeToPush().then(() => alert("নোটিফিকেশন চালু হয়েছে।")).catch((err) => alert(err.message))}
+            className="bg-page border-[1.5px] border-accent text-header rounded-[10px] px-4 py-2 font-semibold text-[13.5px] mb-4 self-start"
+          >
+            🔔 অর্ডার নোটিফিকেশন চালু করুন
+          </button>
+
           {error && (
             <div className="bg-[#FDF2F2] border border-[#F5C2C2] text-[#A92B2B] rounded-xl px-4 py-3 text-[13.5px] font-medium">
               {error}

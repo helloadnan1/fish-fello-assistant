@@ -26,6 +26,7 @@ from fish_fello.config import STAFF_API_KEY, has_staff_api_key
 from fish_fello.tools import check_inventory
 from fish_fello.tools import _generate_unique_fish_id  # add to imports
 from fish_fello.storage import replace_fish_images, get_images_for_all_fish
+from fish_fello.push import save_subscription
 
 
 MAX_IMAGE_BYTES = 5 * 1024 * 1024  # 5MB per file
@@ -41,7 +42,7 @@ class ConversationContextTurn(BaseModel):
     intent: Literal["policy", "inventory", "chitchat"]
     language: Literal["Bangla", "Banglish", "English"]
     topic: Literal["delivery", "freshness", "ordering", "general_policy"] | None = None
-    fish_ids: list[str] = Field(default_factory=list, max_length=6)
+    fish_ids: list[str] = Field(default_factory=list, max_length=50)
 
     @field_validator("fish_ids")
     @classmethod
@@ -137,6 +138,12 @@ class StaffStockItem(BaseModel):
     stock_kg: float
     listed: bool
     name_variants: list[str] = Field(default_factory=list)
+
+
+class PushSubscribeRequest(BaseModel):
+    endpoint: str
+    p256dh: str
+    auth: str
 
 
 
@@ -520,3 +527,9 @@ def _apply_staff_decision(
                 """,
                 (staff_note, numeric_id),
             )
+
+
+@app.post("/staff/push/subscribe")
+def push_subscribe(payload: PushSubscribeRequest, _: None = Depends(require_staff)) -> dict:
+    save_subscription(payload.endpoint, payload.p256dh, payload.auth)
+    return {"status": "subscribed"}

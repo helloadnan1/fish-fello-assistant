@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field, ValidationError, field_validator
 
 from fish_fello.db import get_cursor
 from fish_fello.storage import get_images_for_all_fish
+from fish_fello.push import notify_staff_new_order
 
 BD_PHONE_RE = re.compile(r"^01[3-9]\d{8}$")
 
@@ -81,8 +82,7 @@ def _validate(model: type[BaseModel], values: dict[str, Any]) -> BaseModel:
 
 
 _GENERIC_INVENTORY_WORDS = {
-    "fish", "fishes", "mach", "machh", "maach", "মাছ", "মাছের",
-    "price", "prices", "rate", "dam", "daam", "দাম", "রেট", "টাকা",
+    "fish", "fishes", "price", "prices", "rate", "dam", "daam", "দাম", "রেট", "টাকা",
     "stock", "available", "availability", "ase", "ache", "achhe", "aseh", "আছে", "পাওয়া", "যায়",
     "ki", "kiki", "kon", "sob", "shob", "all", "list", "menu", "today", "ajker", "ajke",
     "কী", "কি", "কোন", "সব", "তালিকা", "আজকের", "আজকে",
@@ -90,13 +90,21 @@ _GENERIC_INVENTORY_WORDS = {
     "koto", "কত", "er", "ta", "gulo", "gulor", "bazarer", "market", "show", "tell", "me",
 }
 
+_GENERIC_FISH_WORD_PREFIXES = ("mach", "mas", "maas", "maach", "মাছ")
+
 
 def _is_general_inventory_query(query_text: str) -> bool:
     """Return True when the query asks for the general fish list rather than a specific fish."""
     tokens = re.findall(r"[a-zA-Z0-9]+|[\u0980-\u09FF]+", query_text.casefold())
     if not tokens:
         return True
-    return all(token in _GENERIC_INVENTORY_WORDS for token in tokens)
+    for token in tokens:
+        if token in _GENERIC_INVENTORY_WORDS:
+            continue
+        if any(token.startswith(prefix) for prefix in _GENERIC_FISH_WORD_PREFIXES):
+            continue
+        return False
+    return True
 
 
 def _matches_fish(item: dict[str, Any], raw_query: str, needle: str) -> bool:
@@ -244,6 +252,11 @@ def prepare_order_request(
             (customer_id, json.dumps(priced_items), args.area, args.customer_note, total_price, args.bkash_transaction_id),
         )
         order_id = cur.fetchone()["id"]
+
+    try:
+        notify_staff_new_order(f"FF-{order_id}", total_price)
+    except Exception:
+        pass  # never let a push failure break order creation
 
     return {
         "status": "pending_review",

@@ -48,7 +48,7 @@ function sanitizeConversationContext(context) {
       MEMORY_LANGUAGES.includes(turn.language) &&
       (!turn.topic || MEMORY_TOPICS.includes(turn.topic)) &&
       Array.isArray(turn.fish_ids) &&
-      turn.fish_ids.length <= 6 &&
+      turn.fish_ids.length <= 50 &&
       turn.fish_ids.every((id) => typeof id === "string" && /^[a-z0-9_-]{1,64}$/i.test(id))
     ))
     .slice(-6)
