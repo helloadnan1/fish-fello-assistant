@@ -24,3 +24,4 @@ node_modules/
 notebooks/01_project_walkthrough.ipynb
 tests/test_customer_chat_flows.py
 test_db_connection.py
+generate_vapid_keys.py
